@@ -1,0 +1,194 @@
+[
+  {
+    "type": "Keynote",
+    "recorded": true,
+    "inPersonValue": 0.35,
+    "handsOn": false,
+    "queueBufferMin": {
+      "default": 20,
+      "walkUp": 30,
+      "veryLimited": 30
+    },
+    "provenance": {
+      "source": "prior-year",
+      "asOf": "2026-09-29",
+      "note": "Keynotes, breakouts and innovation talks were recorded and posted in prior years; verify for 2026."
+    }
+  },
+  {
+    "type": "Breakout session",
+    "recorded": true,
+    "inPersonValue": 0.5,
+    "handsOn": false,
+    "queueBufferMin": {
+      "default": 10,
+      "walkUp": 20,
+      "veryLimited": 15
+    },
+    "provenance": {
+      "source": "prior-year",
+      "asOf": "2026-09-29",
+      "note": "Keynotes, breakouts and innovation talks were recorded and posted in prior years; verify for 2026."
+    }
+  },
+  {
+    "type": "Innovation talk",
+    "recorded": true,
+    "inPersonValue": 0.45,
+    "handsOn": false,
+    "queueBufferMin": {
+      "default": 10,
+      "walkUp": 20,
+      "veryLimited": 15
+    },
+    "provenance": {
+      "source": "prior-year",
+      "asOf": "2026-09-29",
+      "note": "Keynotes, breakouts and innovation talks were recorded and posted in prior years; verify for 2026."
+    }
+  },
+  {
+    "type": "Lightning talk",
+    "recorded": true,
+    "inPersonValue": 0.5,
+    "handsOn": false,
+    "queueBufferMin": {
+      "default": 5,
+      "walkUp": 10,
+      "veryLimited": 10
+    },
+    "provenance": {
+      "source": "prior-year",
+      "asOf": "2026-09-29",
+      "note": "Keynotes, breakouts and innovation talks were recorded and posted in prior years; verify for 2026."
+    }
+  },
+  {
+    "type": "Chalk talk",
+    "recorded": false,
+    "inPersonValue": 0.9,
+    "handsOn": false,
+    "queueBufferMin": {
+      "default": 10,
+      "walkUp": 20,
+      "veryLimited": 15
+    },
+    "provenance": {
+      "source": "prior-year",
+      "asOf": "2026-09-29",
+      "note": "Interactive formats were generally not recorded in prior years; verify for 2026."
+    }
+  },
+  {
+    "type": "Workshop",
+    "recorded": false,
+    "inPersonValue": 1.0,
+    "handsOn": true,
+    "queueBufferMin": {
+      "default": 15,
+      "walkUp": 25,
+      "veryLimited": 20
+    },
+    "provenance": {
+      "source": "prior-year",
+      "asOf": "2026-09-29",
+      "note": "Interactive formats were generally not recorded in prior years; verify for 2026."
+    }
+  },
+  {
+    "type": "Builders' session",
+    "recorded": false,
+    "inPersonValue": 1.0,
+    "handsOn": true,
+    "queueBufferMin": {
+      "default": 10,
+      "walkUp": 20,
+      "veryLimited": 15
+    },
+    "provenance": {
+      "source": "prior-year",
+      "asOf": "2026-09-29",
+      "note": "Interactive formats were generally not recorded in prior years; verify for 2026."
+    }
+  },
+  {
+    "type": "Code talk",
+    "recorded": false,
+    "inPersonValue": 0.85,
+    "handsOn": true,
+    "queueBufferMin": {
+      "default": 10,
+      "walkUp": 20,
+      "veryLimited": 15
+    },
+    "provenance": {
+      "source": "prior-year",
+      "asOf": "2026-09-29",
+      "note": "Interactive formats were generally not recorded in prior years; verify for 2026."
+    }
+  },
+  {
+    "type": "Gamified learning",
+    "recorded": false,
+    "inPersonValue": 0.9,
+    "handsOn": true,
+    "queueBufferMin": {
+      "default": 15,
+      "walkUp": 25,
+      "veryLimited": 20
+    },
+    "provenance": {
+      "source": "prior-year",
+      "asOf": "2026-09-29",
+      "note": "Interactive formats were generally not recorded in prior years; verify for 2026."
+    }
+  },
+  {
+    "type": "Exam prep",
+    "recorded": false,
+    "inPersonValue": 0.7,
+    "handsOn": false,
+    "queueBufferMin": {
+      "default": 10,
+      "walkUp": 15,
+      "veryLimited": 15
+    },
+    "provenance": {
+      "source": "prior-year",
+      "asOf": "2026-09-29",
+      "note": "Interactive formats were generally not recorded in prior years; verify for 2026."
+    }
+  },
+  {
+    "type": "Lab",
+    "recorded": false,
+    "inPersonValue": 1.0,
+    "handsOn": true,
+    "queueBufferMin": {
+      "default": 15,
+      "walkUp": 25,
+      "veryLimited": 20
+    },
+    "provenance": {
+      "source": "assumption",
+      "asOf": "2026-09-30",
+      "note": "Format seen in the real 2026 catalog; hands-on formats were not recorded in prior years."
+    }
+  },
+  {
+    "type": "Bootcamp",
+    "recorded": false,
+    "inPersonValue": 1.0,
+    "handsOn": true,
+    "queueBufferMin": {
+      "default": 15,
+      "walkUp": 25,
+      "veryLimited": 20
+    },
+    "provenance": {
+      "source": "assumption",
+      "asOf": "2026-09-30",
+      "note": "Format seen in the real 2026 catalog; hands-on formats were not recorded in prior years."
+    }
+  }
+]

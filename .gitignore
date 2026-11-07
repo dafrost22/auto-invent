@@ -1,0 +1,92 @@
+# ---------------------------------------------------------------
+# Local-only files
+# ---------------------------------------------------------------
+# Local agent notes
+AGENTS.md
+**/AGENTS.md
+CLAUDE.md
+**/CLAUDE.md
+about.md
+_working/
+*.local.md
+TODO.local*
+
+# AI agent / editor state
+.claude/
+.kiro/
+.cursor/
+.aider*
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# ---------------------------------------------------------------
+# Secrets, tokens, PII
+# ---------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+tokens.json
+*.token
+.auth/
+# never commit resumes
+resume*.pdf
+resume*.docx
+
+# ---------------------------------------------------------------
+# Catalog snapshots (reinvent2026 catalog is registration-gated)
+# ---------------------------------------------------------------
+.cache/
+data/catalog/
+*.catalog.json
+# ...except the anonymized demo fixture, which is meant to be public
+!fixtures/demo/
+!fixtures/demo/**
+
+# ---------------------------------------------------------------
+# Node / TypeScript
+# ---------------------------------------------------------------
+node_modules/
+dist/
+build/
+out/
+.turbo/
+.vite/
+*.tsbuildinfo
+coverage/
+.nyc_output/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ---------------------------------------------------------------
+# AWS / IaC build output
+# ---------------------------------------------------------------
+cdk.out/
+cdk.context.json
+.aws-sam/
+samconfig.local.toml
+.serverless/
+
+# ---------------------------------------------------------------
+# Test tooling
+# ---------------------------------------------------------------
+playwright-report/
+test-results/
+
+# ---------------------------------------------------------------
+# OS / misc
+# ---------------------------------------------------------------
+.DS_Store
+Thumbs.db
+*.log
+*.swp
+*~
+
+# ---------------------------------------------------------------
+# Third-party reference material (not ours to redistribute)
+# ---------------------------------------------------------------
+CampusMap*.pdf

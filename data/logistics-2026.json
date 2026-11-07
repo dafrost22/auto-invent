@@ -1,0 +1,973 @@
+{
+  "eventId": "reinvent2026",
+  "timezone": "America/Los_Angeles",
+  "program": [
+    {
+      "id": "badge-sun-las",
+      "kind": "badge-pickup",
+      "title": "Badge pickup (airport T1 & T3)",
+      "date": "2026-11-29",
+      "start": "07:00",
+      "end": "23:59",
+      "locations": [
+        "las-t1",
+        "las-t3"
+      ],
+      "provenance": {
+        "source": "official",
+        "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+        "asOf": "2026-11-06"
+      }
+    },
+    {
+      "id": "badge-sun",
+      "kind": "badge-pickup",
+      "title": "Badge pickup & help desk",
+      "date": "2026-11-29",
+      "start": "10:00",
+      "end": "20:00",
+      "locations": [
+        "mgm-grand",
+        "venetian"
+      ],
+      "provenance": {
+        "source": "official",
+        "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+        "asOf": "2026-11-06"
+      }
+    },
+    {
+      "id": "kickoff-sun",
+      "kind": "kickoff",
+      "title": "Sunday kickoff activities",
+      "date": "2026-11-29",
+      "start": "10:00",
+      "end": "18:00",
+      "locations": [
+        "caesars-forum",
+        "venetian"
+      ],
+      "provenance": {
+        "source": "official",
+        "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+        "asOf": "2026-11-06"
+      }
+    },
+    {
+      "id": "badge-mon",
+      "kind": "badge-pickup",
+      "title": "Badge pickup & help desk (MGM Grand)",
+      "date": "2026-11-30",
+      "start": "06:30",
+      "end": "21:00",
+      "locations": [
+        "mgm-grand"
+      ],
+      "provenance": {
+        "source": "official",
+        "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+        "asOf": "2026-11-06"
+      }
+    },
+    {
+      "id": "badge-mon-venetian",
+      "kind": "badge-pickup",
+      "title": "Badge pickup & help desk (The Venetian)",
+      "date": "2026-11-30",
+      "start": "06:30",
+      "end": "17:30",
+      "locations": [
+        "venetian"
+      ],
+      "provenance": {
+        "source": "official",
+        "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+        "asOf": "2026-11-06"
+      }
+    },
+    {
+      "id": "badge-mon-las",
+      "kind": "badge-pickup",
+      "title": "Badge pickup (airport T1 & T3)",
+      "date": "2026-11-30",
+      "start": "07:00",
+      "end": "23:59",
+      "locations": [
+        "las-t1",
+        "las-t3"
+      ],
+      "provenance": {
+        "source": "official",
+        "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+        "asOf": "2026-11-06"
+      }
+    },
+    {
+      "id": "sessions-mon",
+      "kind": "sessions",
+      "title": "Sessions",
+      "date": "2026-11-30",
+      "start": "08:00",
+      "end": "17:30",
+      "locations": [
+        "caesars-forum",
+        "caesars-palace",
+        "encore",
+        "mgm-grand",
+        "venetian",
+        "wynn"
+      ],
+      "provenance": {
+        "source": "official",
+        "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+        "asOf": "2026-11-06"
+      }
+    },
+    {
+      "id": "welcome-reception",
+      "kind": "reception",
+      "title": "Welcome reception in the Expo",
+      "date": "2026-11-30",
+      "start": "16:00",
+      "end": "19:00",
+      "locations": [
+        "venetian"
+      ],
+      "provenance": {
+        "source": "official",
+        "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+        "asOf": "2026-11-06"
+      }
+    },
+    {
+      "id": "keynote-mon",
+      "kind": "keynote",
+      "title": "Developer keynote",
+      "date": "2026-11-30",
+      "start": "19:30",
+      "end": "20:45",
+      "locations": [
+        "venetian"
+      ],
+      "virtual": true,
+      "provenance": {
+        "source": "official",
+        "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+        "asOf": "2026-11-06"
+      }
+    },
+    {
+      "id": "badge-tue",
+      "kind": "badge-pickup",
+      "title": "Badge pickup & help desk",
+      "date": "2026-12-01",
+      "start": "06:30",
+      "end": "20:00",
+      "locations": [
+        "mgm-grand",
+        "venetian"
+      ],
+      "provenance": {
+        "source": "official",
+        "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+        "asOf": "2026-11-06"
+      }
+    },
+    {
+      "id": "keynote-tue",
+      "kind": "keynote",
+      "title": "CEO keynote with Matt Garman",
+      "date": "2026-12-01",
+      "start": "08:30",
+      "end": "10:30",
+      "locations": [
+        "venetian"
+      ],
+      "provenance": {
+        "source": "official",
+        "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+        "asOf": "2026-11-06"
+      },
+      "virtual": true
+    },
+    {
+      "id": "expo-tue",
+      "kind": "expo",
+      "title": "Expo",
+      "date": "2026-12-01",
+      "start": "10:00",
+      "end": "18:00",
+      "locations": [
+        "venetian"
+      ],
+      "provenance": {
+        "source": "official",
+        "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+        "asOf": "2026-11-06"
+      }
+    },
+    {
+      "id": "sessions-tue",
+      "kind": "sessions",
+      "title": "Sessions",
+      "date": "2026-12-01",
+      "start": "11:30",
+      "end": "17:30",
+      "locations": [
+        "caesars-forum",
+        "caesars-palace",
+        "encore",
+        "mgm-grand",
+        "venetian",
+        "wynn"
+      ],
+      "provenance": {
+        "source": "official",
+        "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+        "asOf": "2026-11-06"
+      }
+    },
+    {
+      "id": "networking-tue",
+      "kind": "reception",
+      "title": "Networking receptions",
+      "date": "2026-12-01",
+      "start": "18:00",
+      "end": "20:00",
+      "locations": [
+        "caesars-palace",
+        "venetian"
+      ],
+      "provenance": {
+        "source": "official",
+        "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+        "asOf": "2026-11-06"
+      }
+    },
+    {
+      "id": "badge-wed",
+      "kind": "badge-pickup",
+      "title": "Badge pickup & help desk",
+      "date": "2026-12-02",
+      "start": "06:30",
+      "end": "20:00",
+      "locations": [
+        "mgm-grand",
+        "venetian"
+      ],
+      "provenance": {
+        "source": "official",
+        "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+        "asOf": "2026-11-06"
+      }
+    },
+    {
+      "id": "keynote-wed-am",
+      "kind": "keynote",
+      "title": "Data & AI keynote",
+      "date": "2026-12-02",
+      "start": "08:30",
+      "end": "10:00",
+      "locations": [
+        "venetian"
+      ],
+      "provenance": {
+        "source": "official",
+        "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+        "asOf": "2026-11-06"
+      },
+      "virtual": true
+    },
+    {
+      "id": "sessions-wed",
+      "kind": "sessions",
+      "title": "Sessions",
+      "date": "2026-12-02",
+      "start": "08:00",
+      "end": "17:30",
+      "locations": [
+        "caesars-forum",
+        "caesars-palace",
+        "encore",
+        "mgm-grand",
+        "venetian",
+        "wynn"
+      ],
+      "provenance": {
+        "source": "official",
+        "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+        "asOf": "2026-11-06"
+      }
+    },
+    {
+      "id": "expo-wed",
+      "kind": "expo",
+      "title": "Expo",
+      "date": "2026-12-02",
+      "start": "10:00",
+      "end": "18:00",
+      "locations": [
+        "venetian"
+      ],
+      "provenance": {
+        "source": "official",
+        "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+        "asOf": "2026-11-06"
+      }
+    },
+    {
+      "id": "keynote-wed-pm",
+      "kind": "keynote",
+      "title": "Partner keynote",
+      "date": "2026-12-02",
+      "start": "15:00",
+      "end": "16:00",
+      "locations": [
+        "venetian"
+      ],
+      "provenance": {
+        "source": "official",
+        "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+        "asOf": "2026-11-06"
+      },
+      "virtual": true
+    },
+    {
+      "id": "happy-hour-wed",
+      "kind": "reception",
+      "title": "Happy hour in the Expo",
+      "date": "2026-12-02",
+      "start": "16:30",
+      "end": "18:00",
+      "locations": [
+        "venetian"
+      ],
+      "provenance": {
+        "source": "official",
+        "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+        "asOf": "2026-11-06"
+      }
+    },
+    {
+      "id": "networking-wed",
+      "kind": "reception",
+      "title": "Networking receptions",
+      "date": "2026-12-02",
+      "start": "18:00",
+      "end": "20:00",
+      "locations": [
+        "caesars-palace",
+        "venetian",
+        "wynn"
+      ],
+      "provenance": {
+        "source": "official",
+        "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+        "asOf": "2026-11-06"
+      }
+    },
+    {
+      "id": "badge-thu",
+      "kind": "badge-pickup",
+      "title": "Badge pickup & help desk",
+      "date": "2026-12-03",
+      "start": "06:30",
+      "end": "20:00",
+      "locations": [
+        "mgm-grand",
+        "venetian"
+      ],
+      "provenance": {
+        "source": "official",
+        "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+        "asOf": "2026-11-06"
+      }
+    },
+    {
+      "id": "keynote-thu",
+      "kind": "keynote",
+      "title": "Technology Innovations keynote",
+      "date": "2026-12-03",
+      "start": "08:30",
+      "end": "10:00",
+      "locations": [
+        "venetian"
+      ],
+      "provenance": {
+        "source": "official",
+        "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+        "asOf": "2026-11-06"
+      },
+      "virtual": true
+    },
+    {
+      "id": "sessions-thu",
+      "kind": "sessions",
+      "title": "Sessions",
+      "date": "2026-12-03",
+      "start": "08:00",
+      "end": "17:30",
+      "locations": [
+        "caesars-forum",
+        "caesars-palace",
+        "encore",
+        "mgm-grand",
+        "venetian",
+        "wynn"
+      ],
+      "provenance": {
+        "source": "official",
+        "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+        "asOf": "2026-11-06"
+      }
+    },
+    {
+      "id": "expo-thu",
+      "kind": "expo",
+      "title": "Expo",
+      "date": "2026-12-03",
+      "start": "10:00",
+      "end": "16:00",
+      "locations": [
+        "venetian"
+      ],
+      "provenance": {
+        "source": "official",
+        "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+        "asOf": "2026-11-06"
+      }
+    },
+    {
+      "id": "replay",
+      "kind": "party",
+      "title": "re:Play at Allegiant Stadium",
+      "date": "2026-12-03",
+      "start": "18:30",
+      "end": "22:30",
+      "locations": [
+        "replay-grounds"
+      ],
+      "provenance": {
+        "source": "official",
+        "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+        "asOf": "2026-11-06"
+      }
+    },
+    {
+      "id": "helpdesk-fri",
+      "kind": "help-desk",
+      "title": "Help desk",
+      "date": "2026-12-04",
+      "start": "07:00",
+      "end": "12:30",
+      "locations": [
+        "venetian",
+        "wynn",
+        "encore"
+      ],
+      "provenance": {
+        "source": "official",
+        "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+        "asOf": "2026-11-06"
+      }
+    },
+    {
+      "id": "sessions-fri",
+      "kind": "sessions",
+      "title": "Sessions",
+      "date": "2026-12-04",
+      "start": "08:00",
+      "end": "12:30",
+      "locations": [
+        "encore",
+        "venetian",
+        "wynn"
+      ],
+      "provenance": {
+        "source": "official",
+        "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+        "asOf": "2026-11-06"
+      }
+    }
+  ],
+  "meals": [
+    {
+      "meal": "breakfast",
+      "date": "2026-11-30",
+      "start": "07:00",
+      "end": "09:00",
+      "venues": [
+        "caesars-forum",
+        "caesars-palace",
+        "encore",
+        "mgm-grand",
+        "venetian",
+        "wynn"
+      ],
+      "provenance": {
+        "source": "prior-year",
+        "asOf": "2026-09-29",
+        "note": "Breakfast 7–9am at session venues in prior years; Caesars Palace is new in 2026 (assumed).",
+        "sourceUrl": "https://angelo.mandato.com/2025/08/16/ultimate-tips-aws-re-invent-2025/"
+      }
+    },
+    {
+      "meal": "lunch",
+      "date": "2026-11-30",
+      "start": "11:00",
+      "end": "13:00",
+      "venues": [
+        "caesars-forum",
+        "caesars-palace",
+        "encore",
+        "mgm-grand",
+        "venetian",
+        "wynn"
+      ],
+      "provenance": {
+        "source": "prior-year",
+        "asOf": "2026-09-29",
+        "note": "Lunch 11am–1pm Mon–Thu at session venues in prior years, with boxed grab-and-go option; Caesars Palace assumed.",
+        "sourceUrl": "https://angelo.mandato.com/2025/08/16/ultimate-tips-aws-re-invent-2025/"
+      }
+    },
+    {
+      "meal": "snacks",
+      "date": "2026-11-30",
+      "start": "15:00",
+      "end": "16:00",
+      "venues": [
+        "caesars-forum",
+        "caesars-palace",
+        "encore",
+        "mgm-grand",
+        "venetian",
+        "wynn"
+      ],
+      "provenance": {
+        "source": "prior-year",
+        "asOf": "2026-09-29",
+        "note": "Coffee and snack stations in session hallways around 3pm in prior years.",
+        "sourceUrl": "https://angelo.mandato.com/2025/08/16/ultimate-tips-aws-re-invent-2025/"
+      }
+    },
+    {
+      "meal": "breakfast",
+      "date": "2026-12-01",
+      "start": "07:00",
+      "end": "09:00",
+      "venues": [
+        "caesars-forum",
+        "caesars-palace",
+        "encore",
+        "mgm-grand",
+        "venetian",
+        "wynn"
+      ],
+      "provenance": {
+        "source": "prior-year",
+        "asOf": "2026-09-29",
+        "note": "Breakfast 7–9am at session venues in prior years; Caesars Palace is new in 2026 (assumed).",
+        "sourceUrl": "https://angelo.mandato.com/2025/08/16/ultimate-tips-aws-re-invent-2025/"
+      }
+    },
+    {
+      "meal": "lunch",
+      "date": "2026-12-01",
+      "start": "11:00",
+      "end": "13:00",
+      "venues": [
+        "caesars-forum",
+        "caesars-palace",
+        "encore",
+        "mgm-grand",
+        "venetian",
+        "wynn"
+      ],
+      "provenance": {
+        "source": "prior-year",
+        "asOf": "2026-09-29",
+        "note": "Lunch 11am–1pm Mon–Thu at session venues in prior years, with boxed grab-and-go option; Caesars Palace assumed.",
+        "sourceUrl": "https://angelo.mandato.com/2025/08/16/ultimate-tips-aws-re-invent-2025/"
+      }
+    },
+    {
+      "meal": "snacks",
+      "date": "2026-12-01",
+      "start": "15:00",
+      "end": "16:00",
+      "venues": [
+        "caesars-forum",
+        "caesars-palace",
+        "encore",
+        "mgm-grand",
+        "venetian",
+        "wynn"
+      ],
+      "provenance": {
+        "source": "prior-year",
+        "asOf": "2026-09-29",
+        "note": "Coffee and snack stations in session hallways around 3pm in prior years.",
+        "sourceUrl": "https://angelo.mandato.com/2025/08/16/ultimate-tips-aws-re-invent-2025/"
+      }
+    },
+    {
+      "meal": "breakfast",
+      "date": "2026-12-02",
+      "start": "07:00",
+      "end": "09:00",
+      "venues": [
+        "caesars-forum",
+        "caesars-palace",
+        "encore",
+        "mgm-grand",
+        "venetian",
+        "wynn"
+      ],
+      "provenance": {
+        "source": "prior-year",
+        "asOf": "2026-09-29",
+        "note": "Breakfast 7–9am at session venues in prior years; Caesars Palace is new in 2026 (assumed).",
+        "sourceUrl": "https://angelo.mandato.com/2025/08/16/ultimate-tips-aws-re-invent-2025/"
+      }
+    },
+    {
+      "meal": "lunch",
+      "date": "2026-12-02",
+      "start": "11:00",
+      "end": "13:00",
+      "venues": [
+        "caesars-forum",
+        "caesars-palace",
+        "encore",
+        "mgm-grand",
+        "venetian",
+        "wynn"
+      ],
+      "provenance": {
+        "source": "prior-year",
+        "asOf": "2026-09-29",
+        "note": "Lunch 11am–1pm Mon–Thu at session venues in prior years, with boxed grab-and-go option; Caesars Palace assumed.",
+        "sourceUrl": "https://angelo.mandato.com/2025/08/16/ultimate-tips-aws-re-invent-2025/"
+      }
+    },
+    {
+      "meal": "snacks",
+      "date": "2026-12-02",
+      "start": "15:00",
+      "end": "16:00",
+      "venues": [
+        "caesars-forum",
+        "caesars-palace",
+        "encore",
+        "mgm-grand",
+        "venetian",
+        "wynn"
+      ],
+      "provenance": {
+        "source": "prior-year",
+        "asOf": "2026-09-29",
+        "note": "Coffee and snack stations in session hallways around 3pm in prior years.",
+        "sourceUrl": "https://angelo.mandato.com/2025/08/16/ultimate-tips-aws-re-invent-2025/"
+      }
+    },
+    {
+      "meal": "breakfast",
+      "date": "2026-12-03",
+      "start": "07:00",
+      "end": "09:00",
+      "venues": [
+        "caesars-forum",
+        "caesars-palace",
+        "encore",
+        "mgm-grand",
+        "venetian",
+        "wynn"
+      ],
+      "provenance": {
+        "source": "prior-year",
+        "asOf": "2026-09-29",
+        "note": "Breakfast 7–9am at session venues in prior years; Caesars Palace is new in 2026 (assumed).",
+        "sourceUrl": "https://angelo.mandato.com/2025/08/16/ultimate-tips-aws-re-invent-2025/"
+      }
+    },
+    {
+      "meal": "lunch",
+      "date": "2026-12-03",
+      "start": "11:00",
+      "end": "13:00",
+      "venues": [
+        "caesars-forum",
+        "caesars-palace",
+        "encore",
+        "mgm-grand",
+        "venetian",
+        "wynn"
+      ],
+      "provenance": {
+        "source": "prior-year",
+        "asOf": "2026-09-29",
+        "note": "Lunch 11am–1pm Mon–Thu at session venues in prior years, with boxed grab-and-go option; Caesars Palace assumed.",
+        "sourceUrl": "https://angelo.mandato.com/2025/08/16/ultimate-tips-aws-re-invent-2025/"
+      }
+    },
+    {
+      "meal": "snacks",
+      "date": "2026-12-03",
+      "start": "15:00",
+      "end": "16:00",
+      "venues": [
+        "caesars-forum",
+        "caesars-palace",
+        "encore",
+        "mgm-grand",
+        "venetian",
+        "wynn"
+      ],
+      "provenance": {
+        "source": "prior-year",
+        "asOf": "2026-09-29",
+        "note": "Coffee and snack stations in session hallways around 3pm in prior years.",
+        "sourceUrl": "https://angelo.mandato.com/2025/08/16/ultimate-tips-aws-re-invent-2025/"
+      }
+    },
+    {
+      "meal": "breakfast",
+      "date": "2026-12-04",
+      "start": "07:00",
+      "end": "09:00",
+      "venues": [
+        "encore",
+        "venetian",
+        "wynn"
+      ],
+      "provenance": {
+        "source": "prior-year",
+        "asOf": "2026-09-29",
+        "note": "Breakfast Mon–Fri in prior years; Friday limited to Friday session venues (assumed).",
+        "sourceUrl": "https://angelo.mandato.com/2025/08/16/ultimate-tips-aws-re-invent-2025/"
+      }
+    }
+  ],
+  "shuttle": {
+    "headwayMin": 10,
+    "boardingMin": 5,
+    "windows": [
+      {
+        "date": "2026-11-29",
+        "start": "09:30",
+        "end": "20:30",
+        "stops": [
+          "caesars-forum",
+          "mgm-grand",
+          "venetian"
+        ],
+        "provenance": {
+          "source": "official",
+          "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+          "asOf": "2026-11-06",
+          "note": "Limited Sunday service: Caesars Forum, MGM Grand and The Venetian."
+        }
+      },
+      {
+        "date": "2026-11-30",
+        "start": "06:00",
+        "end": "21:15",
+        "provenance": {
+          "source": "official",
+          "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+          "asOf": "2026-11-06"
+        }
+      },
+      {
+        "date": "2026-12-01",
+        "start": "06:00",
+        "end": "20:30",
+        "provenance": {
+          "source": "official",
+          "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+          "asOf": "2026-11-06"
+        }
+      },
+      {
+        "date": "2026-12-02",
+        "start": "06:00",
+        "end": "20:30",
+        "provenance": {
+          "source": "official",
+          "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+          "asOf": "2026-11-06"
+        }
+      },
+      {
+        "date": "2026-12-03",
+        "start": "06:00",
+        "end": "17:45",
+        "provenance": {
+          "source": "official",
+          "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+          "asOf": "2026-11-06"
+        }
+      },
+      {
+        "date": "2026-12-04",
+        "start": "06:30",
+        "end": "13:00",
+        "stops": [
+          "venetian",
+          "wynn",
+          "encore"
+        ],
+        "provenance": {
+          "source": "official",
+          "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+          "asOf": "2026-11-06",
+          "note": "Limited Friday service: The Venetian and Wynn | Encore."
+        }
+      }
+    ],
+    "replayWindows": [
+      {
+        "date": "2026-12-03",
+        "start": "18:15",
+        "end": "23:00",
+        "provenance": {
+          "source": "official",
+          "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+          "asOf": "2026-11-06",
+          "note": "re:Play shuttle service to and from Allegiant Stadium."
+        }
+      }
+    ],
+    "provenance": {
+      "source": "official",
+      "sourceUrl": "https://aws.amazon.com/events/reinvent/agenda/",
+      "asOf": "2026-11-06",
+      "note": "Hours and limited-service days from the official agenda. Shuttles run between venues not within walking distance and to re:Play; none to sleeping-room-only hotels. Headway is an assumption."
+    }
+  },
+  "monorail": {
+    "freeWithBadge": true,
+    "headwayMin": 6,
+    "minutesPerHop": 2.5,
+    "hours": {
+      "0": {
+        "open": "07:00",
+        "close": "03:00",
+        "closeNextDay": true
+      },
+      "1": {
+        "open": "07:00",
+        "close": "00:00",
+        "closeNextDay": true
+      },
+      "2": {
+        "open": "07:00",
+        "close": "02:00",
+        "closeNextDay": true
+      },
+      "3": {
+        "open": "07:00",
+        "close": "02:00",
+        "closeNextDay": true
+      },
+      "4": {
+        "open": "07:00",
+        "close": "02:00",
+        "closeNextDay": true
+      },
+      "5": {
+        "open": "07:00",
+        "close": "03:00",
+        "closeNextDay": true
+      },
+      "6": {
+        "open": "07:00",
+        "close": "03:00",
+        "closeNextDay": true
+      }
+    },
+    "provenance": {
+      "source": "official",
+      "sourceUrl": "https://www.lvmonorail.com/stations/",
+      "asOf": "2026-09-29",
+      "note": "Free for re:Invent badge holders (re:Invent FAQ). Hours from lvmonorail.com; headway and per-hop time are estimates."
+    }
+  },
+  "walking": {
+    "speedKmh": 4.3,
+    "detourFactor": 1.45,
+    "stepsPerKm": 1320,
+    "provenance": {
+      "source": "assumption",
+      "asOf": "2026-09-29",
+      "note": "Crowded casino-floor pace; Strip routes rarely follow a straight line."
+    }
+  },
+  "indoorConnectors": [
+    {
+      "from": "venetian",
+      "to": "caesars-forum",
+      "minutes": 12,
+      "note": "Through the Venetian Expo and the pedestrian skybridge to Caesars Forum.",
+      "provenance": {
+        "source": "prior-year",
+        "asOf": "2026-09-29",
+        "note": "About 10 min from the Venetian Expo in prior-year guides.",
+        "sourceUrl": "https://spacelift.io/blog/aws-reinvent-guide"
+      }
+    },
+    {
+      "from": "venetian",
+      "to": "wynn",
+      "minutes": 14,
+      "note": "Through the Palazzo and the pedestrian bridge to Wynn, without stepping outside.",
+      "provenance": {
+        "source": "prior-year",
+        "asOf": "2026-09-29",
+        "note": "Indoor route described in prior-year guides.",
+        "sourceUrl": "https://spacelift.io/blog/aws-reinvent-guide"
+      }
+    },
+    {
+      "from": "venetian",
+      "to": "encore",
+      "minutes": 17,
+      "note": "Through the Palazzo and Wynn to Encore.",
+      "provenance": {
+        "source": "assumption",
+        "asOf": "2026-09-29",
+        "note": "Wynn and Encore are connected indoors."
+      }
+    },
+    {
+      "from": "wynn",
+      "to": "encore",
+      "minutes": 7,
+      "note": "Wynn and Encore are connected indoors.",
+      "provenance": {
+        "source": "assumption",
+        "asOf": "2026-09-29",
+        "note": "Adjoining properties."
+      }
+    }
+  ],
+  "walkablePairs": [
+    [
+      "venetian",
+      "caesars-forum"
+    ],
+    [
+      "venetian",
+      "wynn"
+    ],
+    [
+      "venetian",
+      "encore"
+    ],
+    [
+      "wynn",
+      "encore"
+    ]
+  ]
+}

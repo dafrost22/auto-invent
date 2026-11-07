@@ -1,0 +1,39 @@
+{
+  "name": "auto-invent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "auto:Invent — a logistics-aware co-pilot for AWS re:Invent 2026, built on the re:Invent Event Catalog API and MCP server.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dafrost22/auto-invent.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "start": "npm run build:web && npm run -w @auto-invent/local start",
+    "demo": "npm run build:web && npm run -w @auto-invent/local demo",
+    "dev": "npm run -w @auto-invent/local dev",
+    "dev:web": "npm run -w @auto-invent/web dev",
+    "build:web": "npm run -w @auto-invent/web build",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -p packages/core && tsc -p apps/local && tsc -p apps/web",
+    "codegen": "openapi-typescript docs/events-api/openapi.json -o packages/core/src/api/schema.d.ts",
+    "fixture:demo": "tsx scripts/build-demo-fixture.ts"
+  },
+  "devDependencies": {
+    "@types/geojson": "^7946.0.16",
+    "@types/node": "^24.0.0",
+    "openapi-typescript": "^7.13.0",
+    "tsx": "^4.23.0",
+    "typescript": "~5.9.3",
+    "vitest": "^5.0.2"
+  }
+}

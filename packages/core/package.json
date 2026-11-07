@@ -1,0 +1,10 @@
+{
+  "name": "@auto-invent/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Isomorphic planning core for auto:Invent: Events API types and client, time handling, campus and transit model, scoring, solver, Plan B and replanning.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}
