@@ -58,6 +58,16 @@ describe('sync to the official schedule', () => {
     expect(s.favoritesToAdd).not.toContain('X1');
   });
 
+  it('leaves personal time alone in a favorites-only sync', () => {
+    const { week: plan } = week();
+    const first = desiredPersonalTime(plan, w, opts)[0]!;
+    const schedule = { reserved: [], favorites: [], personalTime: [{ personalTimeId: 'ours', ...first }] };
+    const s = computeSync(plan, schedule, w, { ...opts, includeTravel: false, includeCommitments: false, personalTime: false });
+    expect(s.personalTimeToDelete).toEqual([]);
+    expect(s.personalTimeToCreate).toEqual([]);
+    expect(s.favoritesToAdd.length).toBeGreaterThan(0);
+  });
+
   it('always favorites must-sees, including ones the plan could not place', () => {
     const { week: plan } = week();
     const withTbd = { ...plan, request: { ...plan.request, anchors: ['TBD1'] } };

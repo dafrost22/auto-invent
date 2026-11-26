@@ -56,7 +56,9 @@ export async function runMcpServer(mode: 'real' | 'demo'): Promise<void> {
       const { week, catalog } = await load();
       const day = week.days.find((d) => d.date === date);
       if (!day) return text(`No plan for ${date}. Plan days: ${week.days.map((d) => d.date).join(', ')}`);
-      return text([...day.items.map((i) => describe(i, catalog.byId, t, placeName)), `Walking: ${day.stats.walkKm} km (~${day.stats.steps} steps)`, ...day.warnings].join('\n'));
+      const rooms = new Map(week.request.commitments.map((c) => [c.id, c.room]));
+      const line = (i: PlanItem) => (i.kind === 'commitment' && rooms.get(i.commitmentId) ? describe(i, catalog.byId, t, placeName).replace(/ @ /, ` @ ${rooms.get(i.commitmentId)}, `) : describe(i, catalog.byId, t, placeName));
+      return text([...day.items.map(line), `Walking: ${day.stats.walkKm} km (~${day.stats.steps} steps)`, ...day.warnings].join('\n'));
     },
   );
 

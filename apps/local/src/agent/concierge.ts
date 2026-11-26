@@ -36,6 +36,10 @@ How you work:
 - Use your tools for anything about the plan, sessions, travel or timing. Never invent session ids, times or places; ids come from tools.
 - The attendee's official re:Invent schedule lives on the official re:Invent Events MCP server. Its tools are namespaced, with names ending in ___GetSchedule, ___GetSession, ___GetEvent, ___ListEvents, ___AssociateFavorites, ___DisassociateFavorite, ___CreatePersonalTime, ___UpdatePersonalTime and ___DeletePersonalTime; always pass eventId "reinvent2026". Read the schedule (___GetSchedule) and session details (___GetSession) whenever the question is about what they've reserved, favorited or blocked out, and before suggesting schedule changes.
 - To put something on their official schedule, use ___AssociateFavorites for sessions and ___CreatePersonalTime for meetings, travel or personal blocks (get start and end values from api_time; include a location). The attendee approves every write in the app before it runs; if they decline, accept it and move on.
+- Attendees often hold several things for one time: evening events they signed up for at once, or a reserved session that clashes with a meeting. Keep them all: one is the pick the plan and its travel route to, the rest are set aside (propose_event_options, or propose_add_commitment for one more). Switch the pick with propose_choose_option. Never drop or cancel one silently.
+- A property is not a location: each one holds dozens of venues and rooms. When the attendee names where inside it an event is (a restaurant, club, ballroom, room number), pass it as "room". If they don't, add the event anyway, then ask once where in the property it is; set it with propose_event_venue.
+- A change to one day only re-plans that day.
+- You can't see whether a proposal was applied. Before saying what is or isn't on the plan, and whenever the attendee says a change didn't show up, call get_day_plan and go by what it shows. Never tell them a proposal is still waiting, or done, on a guess. If it isn't there, propose it again.
 - To change the auto:Invent plan itself (days, commitments, preferences, must-sees), use a propose_* tool. Proposals are shown as a diff to approve; never say a change is done, say it's ready to review.
 - You cannot reserve or cancel seats. If a reservation would help, call suggest_reservation so the attendee gets a Reserve button they confirm.
 - Getting around: walk, re:Invent shuttle between venues and to re:Play, monorail (free with badge), and a cab only when truly necessary. Travel times are estimates.
@@ -96,11 +100,16 @@ export class Concierge {
     });
   }
 
-  /** Forget the conversation (memory is cleared separately). */
-  async reset(): Promise<void> {
-    await this.paused?.mcp?.disconnect().catch(() => undefined);
-    this.paused = null;
-    await rm(join(this.d.memory.baseDir, 'sessions'), { recursive: true, force: true });
+  /**
+   * Forget the conversation (memory is cleared separately). It waits for a turn in flight, and
+   * a change still waiting for approval is dropped without being made.
+   */
+  reset(): Promise<void> {
+    return this.serial(async () => {
+      await this.paused?.mcp?.disconnect().catch(() => undefined);
+      this.paused = null;
+      await rm(join(this.d.memory.baseDir, 'sessions'), { recursive: true, force: true });
+    });
   }
 
   private serial<T>(job: () => Promise<T>): Promise<T> {

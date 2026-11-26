@@ -1,4 +1,5 @@
 import type { PersonalTime, PersonalTimeInput, Schedule } from './api/types';
+import { otherOptions, whereOf } from './commitments';
 import type { PlanItem, SessionItem, TravelItem, WeekPlan } from './plan-types';
 import { addDays, formatTime, localDate, MIN, roundTo5, toPersonalTimeString, zonedToEpoch } from './time';
 import type { World } from './world';
@@ -24,6 +25,8 @@ export type SyncOptions = {
   managedFavorites: string[];
   /** Also favorite each session's Plan B (favorites don't hold seats), for reservation day. */
   includeBackups?: boolean;
+  /** false: a favorites-only sync. Personal time on the official schedule is left exactly as it is. */
+  personalTime?: boolean;
 };
 
 const MODE_LABEL: Record<string, string> = {
@@ -56,7 +59,12 @@ export function desiredPersonalTime(week: WeekPlan, world: World, opts: SyncOpti
           }, world.tz),
         );
       } else if (i.kind === 'commitment' && opts.includeCommitments) {
-        out.push(...personalTimeEntries(i.start, i.end, { title: i.title, location: name(i.placeId) }, world.tz));
+        // The other options for this slot ride along, so they're on the phone too.
+        const all = week.request.commitments ?? [];
+        const others = otherOptions(all, i.commitmentId);
+        const lines = others.length ? [`Other options: ${others.map((o) => `${o.title} (${formatTime(o.start, world.tz)}, ${whereOf(o, name(o.placeId))})`).join('; ')}.`] : [];
+        const location = whereOf(all.find((c) => c.id === i.commitmentId) ?? {}, name(i.placeId));
+        out.push(...personalTimeEntries(i.start, i.end, { title: i.title, lines, location }, world.tz));
       } else if (i.kind === 'meal' && opts.includeMeals && !i.boxed && i.end - i.start >= 15 * MIN) {
         out.push(
           ...personalTimeEntries(i.start, i.end, {
@@ -132,10 +140,18 @@ export function personalTimeEntries(
 }
 
 // Both sides are API strings in the event's timezone; compare to the minute.
+const place = (s: string | null | undefined) => (s ?? '').trim().toLowerCase();
+
+/**
+ * An entry already on the schedule that says what we want it to. A different location counts
+ * (the venue was filled in since), but a missing one doesn't: an entry is never rewritten just
+ * because the API didn't echo the location back.
+ */
 const sameEntry = (a: PersonalTime, b: PersonalTimeInput) =>
   a.title === b.title &&
   a.startDateTime.slice(0, 16) === b.startDateTime.slice(0, 16) &&
-  a.endDateTime.slice(0, 16) === b.endDateTime.slice(0, 16);
+  a.endDateTime.slice(0, 16) === b.endDateTime.slice(0, 16) &&
+  (!place(a.location) || !place(b.location) || place(a.location) === place(b.location));
 
 /** Diffs the plan against the attendee's current official schedule. Only our own entries change. */
 export function computeSync(week: WeekPlan, schedule: Schedule, world: World, opts: SyncOptions): SyncPlan {
@@ -147,12 +163,15 @@ export function computeSync(week: WeekPlan, schedule: Schedule, world: World, op
     // and so is anything the attendee asked to keep as a favorite without planning it.
     ...week.request.anchors,
     ...(week.request.extraFavorites ?? []),
+    // Set aside for a clashing pick, but still theirs.
+    ...(week.request.sidelined ?? []),
   ]);
   const fav = new Set(schedule.favorites);
   const reserved = new Set(schedule.reserved);
   const favoritesToAdd = [...planned].filter((id) => !fav.has(id) && !reserved.has(id));
   const favoritesToRemove = opts.managedFavorites.filter((id) => fav.has(id) && !planned.has(id));
 
+  if (opts.personalTime === false) return { favoritesToAdd, favoritesToRemove, personalTimeToCreate: [], personalTimeToDelete: [], unchanged: 0 };
   const desired = desiredPersonalTime(week, world, opts);
   const ours = schedule.personalTime.filter((p) => p.description?.startsWith(SYNC_MARKER));
   const keep = new Set<string>();

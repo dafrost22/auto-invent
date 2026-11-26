@@ -2,7 +2,8 @@ import type { EventsClient, SeatAvailability } from '@auto-invent/core';
 import { EVENT_ID } from './config';
 import type { Hub } from './hub';
 
-const OPEN: Array<SeatAvailability | null> = ['available', 'limited'];
+// 'veryLimited' still has seats left: a band moving into any of these means you can reserve.
+const OPEN: Array<SeatAvailability | null> = ['available', 'limited', 'veryLimited'];
 
 /**
  * Watches seat availability on Plan B and wish-listed sessions and notifies when a seat opens.

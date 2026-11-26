@@ -1,7 +1,22 @@
 import { create } from 'zustand';
 import {
   PlanContext,
+  activeCommitments,
+  addOption,
+  commitmentRef,
+  dedupeCommitments,
   defaultPlanRequest,
+  fixedChangeDays,
+  pickFixed,
+  replanFrom,
+  restoreOrphans,
+  sameFixedItems,
+  whereOf,
+  withRoom,
+  insertCommitment,
+  otherOptions,
+  sameCommitment,
+  removeCommitment,
   emptyProfile,
   extractProfileKeywords,
   findMeetingSlot,
@@ -31,7 +46,9 @@ import {
   type WeekPlan,
   type World,
 } from '@auto-invent/core';
-import { ApiError, detectBackend, type Backend, type Persona, type Status } from './backend';
+import { ApiError, detectBackend, type Backend, type Persona, type Status, type SyncChoice } from './backend';
+import { previewExpired } from './preview';
+import { liveReserved } from './reserved';
 import { DATA_VERSION, makeWorld, type LogisticsOverrides } from './world';
 
 export type View = 'setup' | 'now' | 'day' | 'week' | 'map' | 'settings';
@@ -98,6 +115,8 @@ type State = Persisted & {
   pending: Pending | null;
   toasts: Toast[];
   simNow: number | null;
+  /** When the preview time was chosen (real time), so a pre-event preview can end when the event starts. */
+  simSetAt: number | null;
   here: string | null;
   busy: string | null;
   nowOptions: NowOption[];
@@ -125,12 +144,28 @@ type Actions = {
   rerank(): Promise<void>;
   now(): number;
   setSimNow(t: number | null): void;
+  /** Drops a preview chosen before the event once the event has started. */
+  expirePreview(): void;
   setHere(id: string | null): void;
   currentPlace(): string;
   refreshNow(): void;
   proposeRequest(title: string, patch: Partial<PlanRequest>, detail?: string): void;
   proposeProfile(title: string, patch: Partial<Profile>): void;
   addCommitment(c: Omit<Commitment, 'id'>): void;
+  /** Adds another option for the same slot as `toId` (e.g. a second party that evening); `toId` stays the pick. */
+  addOptionTo(toId: string, c: Omit<Commitment, 'id' | 'group' | 'standby'>): void;
+  /**
+   * Makes a fixed item (a session id, or `cm:<commitment id>`) the pick for its slot. The plan
+   * and its travel re-route to it; what it clashes with is set aside, never cancelled.
+   */
+  pickInstead(ref: string): void;
+  /** Removes a commitment or option; a removed main pick hands the slot to the next option. */
+  dropCommitment(id: string): void;
+  /**
+   * Sets where inside its property an event is (a venue, restaurant or room). It's a label, not
+   * a plan change, so it's saved at once; the entry on the official schedule is updated to match.
+   */
+  setCommitmentRoom(id: string, room: string): void;
   runningLate(minutes: number): void;
   sessionFull(sessionId?: string): void;
   findSlot(q: { date: string; durationMin: number; from: number; to: number; placeId?: string }): void;
@@ -143,13 +178,15 @@ type Actions = {
   /** Reserves the session waiting in the dialog. Only the dialog's confirm button calls this. */
   confirmReservation(): Promise<void>;
   dismissReserve(): void;
-  sync(options: { includeTravel: boolean; includeCommitments: boolean; includeMeals: boolean; includeBackups?: boolean }): Promise<void>;
+  sync(options: SyncChoice): Promise<void>;
   setOverrides(o: LogisticsOverrides): void;
   collapseNotice(v: boolean): void;
   reset(): Promise<void>;
   askAgent(text: string): Promise<void>;
   decide(id: string, approved: boolean): Promise<void>;
   openChat(v: boolean): void;
+  /** Clears the conversation here and in the concierge. Saved preferences (memory) stay. */
+  clearChat(): Promise<void>;
   review(p: Proposal): void;
   memoryEvent(topic: string, fact: string): void;
 };
@@ -174,6 +211,53 @@ export function diffWeeks(a: WeekPlan | null, b: WeekPlan): PlanDiff {
 }
 
 export const useStore = create<Store>((set, get) => {
+  const commitmentId = () => `c-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+  /** Adds "how you get there and back" to the pending change for a commitment it now routes to. */
+  const describeTrip = (c: Commitment) => {
+    const { world } = get();
+    const p = get().pending;
+    const day = p?.week.days.find((d) => d.items.some((i) => i.kind === 'commitment' && i.commitmentId === c.id));
+    if (!p || !day) return;
+    // A party's trip there can leave after it starts (arriving a little late is fine), so match
+    // legs by where they go rather than by their order in the day.
+    const legs = day.items.filter((i): i is TravelItem => i.kind === 'travel');
+    const before = legs.filter((l) => l.leg.to === c.placeId && l.end <= c.end).at(-1);
+    const after = legs.find((l) => l.leg.from === c.placeId && l.start >= c.end - 60_000);
+    const f = (ms: number) => formatTime(ms, world.tz);
+    const name = (id: string) => world.places.get(id)?.name ?? id;
+    const parts = [
+      before && before.leg.to === c.placeId
+        ? `Leave ${name(before.leg.from)} by ${f(before.leaveBy)} (${before.leg.mode}, about ${Math.round(before.leg.minutes)} min).`
+        : null,
+      after
+        ? `Afterwards, ${after.leg.mode} to ${name(after.leg.to)}, about ${Math.round(after.leg.minutes)} min${after.leg.mode === 'cab' ? `: ${after.leg.reason.toLowerCase()}` : ''}.`
+        : null,
+    ].filter(Boolean);
+    if (parts.length) set({ pending: { ...p, detail: [p.detail, ...parts].filter(Boolean).join(' ') } });
+  };
+  /** A commitment as the official schedule should show it. */
+  const official = (c: Commitment) => ({ title: c.title, start: c.start, end: c.end, placeId: c.placeId, ...(c.room ? { room: c.room } : {}) });
+  const putOnOfficial = (c: Commitment) =>
+    get()
+      .backend?.addCommitment(official(c))
+      .then((r) => get().toast(r.simulated ? `Demo: added “${c.title}” to your practice re:Invent schedule` : `Added “${c.title}” to your re:Invent schedule (${r.via === 'mcp' ? 'via the Events MCP server' : 'via the REST API'})`, 'ok'))
+      .catch((err: Error) => get().toast(`Couldn’t add “${c.title}” to your re:Invent schedule: ${err.message}`, 'warn'));
+  const takeOffOfficial = (c: Commitment, quiet = false) =>
+    get()
+      .backend?.removeCommitment(official(c))
+      .then((r) => {
+        if (r.removed && !quiet) get().toast(r.simulated ? `Demo: took “${c.title}” off your practice re:Invent schedule` : `Took “${c.title}” off your re:Invent schedule`, 'ok');
+        return r.removed;
+      })
+      .catch((err: Error) => {
+        get().toast(`Couldn’t take “${c.title}” off your re:Invent schedule: ${err.message}`, 'warn');
+        return 0;
+      });
+  /** An entry that says something out of date (a venue filled in, a time moved) is replaced, if it was there at all. */
+  const refreshOfficial = async (old: Commitment, next: Commitment) => {
+    if (await takeOffOfficial(old, true)) await putOnOfficial(next);
+  };
+
   const persist = () => {
     const s = get();
     if (!s.backend) return;
@@ -224,6 +308,7 @@ export const useStore = create<Store>((set, get) => {
     pending: null,
     toasts: [],
     simNow: null,
+    simSetAt: null,
     here: null,
     busy: null,
     nowOptions: [],
@@ -270,17 +355,25 @@ export const useStore = create<Store>((set, get) => {
         set({ scores: rescore(s.profile, s.request, s.hints) });
         const schedule = await backend.schedule().catch(() => null);
         set({ schedule, ready: true, busy: null, view: s.onboarded && s.week ? 'day' : 'setup' });
-        if (s.onboarded && s.request && !s.week) await get().build({ quiet: true });
-        else if (s.onboarded && s.request && s.week && s.planData !== DATA_VERSION) {
+        // The official schedule is the truth for reservations: a seat released or taken in the
+        // official app changes what the plan must keep locked.
+        const reservedNow = status.mode === 'real' ? liveReserved(s.request, schedule) : null;
+        if (reservedNow) set({ request: { ...s.request!, reserved: reservedNow } });
+        const request = get().request;
+        if (s.onboarded && request && !s.week) await get().build({ quiet: true });
+        else if (s.onboarded && request && s.week && s.planData !== DATA_VERSION) {
           // The logistics data changed since this week was planned: move re:Play to its
           // official time and place, and replan, rather than show routes to old places.
           const replay = replayCommitment(world);
-          const commitments = s.request.commitments.map((c) =>
+          const commitments = request.commitments.map((c) =>
             replay && c.placeId === replay.placeId && c.kind === 'party' ? { ...c, start: replay.start, end: replay.end, title: replay.title } : c,
           );
-          set({ request: { ...s.request, commitments } });
+          set({ request: { ...request, commitments } });
           await get().build({ quiet: true });
           get().toast('re:Invent logistics were updated since your plan was built, so your week was replanned.', 'info');
+        } else if (s.onboarded && request && s.week && reservedNow) {
+          await get().build({ quiet: true });
+          get().toast('Your reservations changed on your official schedule, so your week was replanned.', 'info');
         }
 
         backend.subscribe((e) => {
@@ -395,8 +488,12 @@ export const useStore = create<Store>((set, get) => {
       return get().simNow ?? Date.now();
     },
     setSimNow(t) {
-      set({ simNow: t });
+      set({ simNow: t, simSetAt: t === null ? null : Date.now() });
       get().refreshNow();
+    },
+    expirePreview() {
+      const { simSetAt, week, world } = get();
+      if (previewExpired(simSetAt, Date.now(), week?.days[0]?.date ?? EVENT_DAYS[0]!, world.tz)) get().setSimNow(null);
     },
     setHere(here) {
       set({ here });
@@ -424,7 +521,8 @@ export const useStore = create<Store>((set, get) => {
       if (!request || !profile) return;
       const next = { ...request, ...patch };
       const scores = rescore(profile, next, get().hints);
-      const w = planWeek(ctxFor(next, scores));
+      // A change to the fixed items (an event added, a pick switched) re-plans only its own day.
+      const w = replanFrom(ctxFor(next, scores), week, request);
       set({ pending: { title, ...(detail ? { detail } : {}), week: w, diff: diffWeeks(week, w), request: next } });
     },
 
@@ -440,29 +538,78 @@ export const useStore = create<Store>((set, get) => {
     addCommitment(c) {
       const r = get().request;
       if (!r) return;
-      const commitment: Commitment = { ...c, id: `c-${Date.now().toString(36)}` };
-      const { world } = get();
-      const place = world.places.get(c.placeId)?.name ?? c.placeId;
-      get().proposeRequest(`Add “${c.title}” at ${place}`, { commitments: [...r.commitments, commitment] });
-      // Say how you get there and back.
-      const p = get().pending;
-      const day = p?.week.days.find((d) => d.items.some((i) => i.kind === 'commitment' && i.commitmentId === commitment.id));
-      if (p && day) {
-        const idx = day.items.findIndex((i) => i.kind === 'commitment' && i.commitmentId === commitment.id);
-        const before = [...day.items.slice(0, idx)].reverse().find((i): i is TravelItem => i.kind === 'travel');
-        const after = day.items.slice(idx + 1).find((i): i is TravelItem => i.kind === 'travel');
-        const f = (ms: number) => formatTime(ms, world.tz);
-        const name = (id: string) => world.places.get(id)?.name ?? id;
-        const parts = [
-          before && before.leg.to === c.placeId
-            ? `Leave ${name(before.leg.from)} by ${f(before.leaveBy)} (${before.leg.mode}, about ${Math.round(before.leg.minutes)} min).`
-            : null,
-          after
-            ? `Afterwards, ${after.leg.mode} to ${name(after.leg.to)}, about ${Math.round(after.leg.minutes)} min${after.leg.mode === 'cab' ? `: ${after.leg.reason.toLowerCase()}` : ''}.`
-            : null,
-        ].filter(Boolean);
-        if (parts.length) set({ pending: { ...p, detail: parts.join(' ') } });
+      const already = sameCommitment(r.commitments, c);
+      if (already) {
+        get().toast(`“${already.title}” is already on your plan.`, 'info');
+        return;
       }
+      const commitment: Commitment = { ...c, id: commitmentId() };
+      const { commitments, optionOf } = insertCommitment(r.commitments, commitment);
+      if (optionOf) {
+        get().proposeRequest(
+          `Add “${c.title}” as another option to “${optionOf.title}”`,
+          { commitments },
+          `It overlaps “${optionOf.title}”, which stays your pick. Switch between them any time from the Day view.`,
+        );
+        return;
+      }
+      get().proposeRequest(`Add “${c.title}” at ${whereOf(c, get().world.places.get(c.placeId)?.name ?? c.placeId)}`, { commitments });
+      describeTrip(commitment);
+    },
+
+    addOptionTo(toId, c) {
+      const r = get().request;
+      const target = r?.commitments.find((x) => x.id === toId);
+      if (!r || !target) return;
+      get().proposeRequest(
+        `Add “${c.title}” as another option to “${target.title}”`,
+        { commitments: addOption(r.commitments, { ...c, id: commitmentId() }, toId) },
+        `“${target.title}” stays your pick until you switch.`,
+      );
+    },
+
+    pickInstead(ref) {
+      const { request: r, week, catalog } = get();
+      if (!r || !catalog) return;
+      const next = pickFixed(r, week, catalog, ref);
+      const c = ref.startsWith('cm:') ? next.commitments.find((x) => commitmentRef(x.id) === ref) : undefined;
+      const name = c?.title ?? catalog.byId.get(ref)?.title ?? ref;
+      // Say what gives way, and that nothing is lost by it.
+      const aside = [
+        ...next.commitments.filter((x) => x.standby && !r.commitments.find((y) => y.id === x.id)?.standby).map((x) => `“${x.title}” stays on your list`),
+        ...(next.sidelined ?? [])
+          .filter((id) => !(r.sidelined ?? []).includes(id))
+          .map((id) => `${r.reserved.includes(id) ? 'your seat in' : 'your must-see'} “${catalog.byId.get(id)?.title ?? id}” ${r.reserved.includes(id) ? 'stays reserved' : 'stays a favorite'}`),
+      ];
+      get().proposeRequest(
+        `Go to “${name}” instead`,
+        { commitments: next.commitments, sidelined: next.sidelined ?? [] },
+        aside.length ? `${aside.join('; ').replace(/^./, (ch) => ch.toUpperCase())}. Switch back any time from the Day view.` : undefined,
+      );
+      if (c) describeTrip(c);
+    },
+
+    setCommitmentRoom(id, room) {
+      const { request: r, week } = get();
+      const was = r?.commitments.find((c) => c.id === id);
+      if (!r || !was) return;
+      const next = withRoom(was, room);
+      if ((was.room ?? '') === (next.room ?? '')) return;
+      const patch = (list: Commitment[]) => list.map((c) => (c.id === id ? withRoom(c, room) : c));
+      // The plan itself doesn't move: the same commitment, at the same place and time.
+      set({ request: { ...r, commitments: patch(r.commitments) }, week: week ? { ...week, request: { ...week.request, commitments: patch(week.request.commitments) } } : week });
+      persist();
+      if (!was.standby) void refreshOfficial(was, next);
+    },
+
+    dropCommitment(id) {
+      const { request: r, catalog } = get();
+      const c = r?.commitments.find((x) => x.id === id);
+      if (!r || !c || !catalog) return;
+      const heir = c.standby ? undefined : otherOptions(r.commitments, id)[0];
+      // Anything set aside for it (a reserved session, say) comes back.
+      const next = restoreOrphans({ ...r, commitments: removeCommitment(r.commitments, id) }, catalog);
+      get().proposeRequest(`Remove “${c.title}”`, { commitments: next.commitments, sidelined: next.sidelined ?? [] }, heir ? `“${heir.title}” becomes your pick for that slot.` : undefined);
     },
 
     runningLate(minutes) {
@@ -511,15 +658,22 @@ export const useStore = create<Store>((set, get) => {
       if (!p) return;
       const profile = p.profile ?? get().profile;
       const request = p.request ?? get().request;
-      const before = new Set((get().request?.commitments ?? []).map((c) => c.id));
-      const added = (request?.commitments ?? []).filter((c) => !before.has(c.id));
-      set({ week: p.week, pending: null, profile, request, scores: rescore(profile, request, get().hints) });
-      for (const c of added) {
-        void get()
-          .backend?.addCommitment({ title: c.title, start: c.start, end: c.end, placeId: c.placeId })
-          .then((r) => get().toast(r.simulated ? `Demo: added “${c.title}” to your practice re:Invent schedule` : `Added “${c.title}” to your re:Invent schedule (${r.via === 'mcp' ? 'via the Events MCP server' : 'via the REST API'})`, 'ok'))
-          .catch((err: Error) => get().toast(`Couldn’t add “${c.title}” to your re:Invent schedule: ${err.message}`, 'warn'));
-      }
+      // Keep the official schedule in step with the commitments the plan routes to: a new pick
+      // goes on, one switched away from or removed comes off (only entries auto:Invent wrote).
+      const before = activeCommitments(get().request?.commitments ?? []);
+      const after = activeCommitments(request?.commitments ?? []);
+      const added = after.filter((c) => !before.some((b) => b.id === c.id));
+      const removed = before.filter((c) => !after.some((a) => a.id === c.id));
+      const says = (c: Commitment) => [c.title, c.start, c.end, c.placeId, c.room ?? ''].join('|');
+      const changed = after.flatMap((c) => {
+        const was = before.find((b) => b.id === c.id);
+        return was && says(was) !== says(c) ? [[was, c] as const] : [];
+      });
+      // Stamped when applied: suggestions made against the plan before this are now out of date.
+      set({ week: { ...p.week, generatedAt: Date.now() }, pending: null, profile, request, scores: rescore(profile, request, get().hints) });
+      for (const c of removed) void takeOffOfficial(c);
+      for (const c of added) void putOnOfficial(c);
+      for (const [was, c] of changed) void refreshOfficial(was, c);
       persist();
       watchPlanB(p.week);
       get().refreshNow();
@@ -614,8 +768,32 @@ export const useStore = create<Store>((set, get) => {
 
     openChat: (chatOpen) => set({ chatOpen }),
 
+    async clearChat() {
+      set({ chat: [] });
+      persist();
+      // The concierge forgets the conversation too; a change it was waiting to make is dropped.
+      await get()
+        .backend?.clearChat()
+        .catch((err: Error) => get().toast(`Cleared here, but the concierge couldn’t be reset: ${err.message}`, 'warn'));
+    },
+
     review(p) {
-      set({ pending: p, chatOpen: false });
+      const { request, week, profile, catalog, world } = get();
+      let pending: Pending = p;
+      if (p.request && !p.profile && request && week && profile && catalog) {
+        const next: PlanRequest = { ...p.request, commitments: dedupeCommitments(p.request.commitments), sidelined: p.request.sidelined ?? [] };
+        // A change to the fixed items is worked out again against the plan as it is now, so
+        // only its own day moves, however long ago it was suggested.
+        if (fixedChangeDays(request, next, catalog, world.tz) !== null) {
+          if (sameFixedItems(request, next)) {
+            get().toast('That suggestion wouldn’t change anything: everything in it is already on your plan.', 'info');
+            return;
+          }
+          const w = replanFrom(ctxFor(next), week, request);
+          pending = { ...p, request: next, week: w, diff: diffWeeks(week, w) };
+        }
+      }
+      set({ pending, chatOpen: false });
     },
 
     memoryEvent(topic, fact) {

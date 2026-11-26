@@ -1,3 +1,4 @@
+import { whereOf } from './commitments';
 import type { Catalog } from './catalog';
 import type { WeekPlan } from './plan-types';
 import type { World } from './world';
@@ -36,7 +37,7 @@ export function buildIcs(week: WeekPlan, catalog: Catalog, world: World, opts: {
           break;
         case 'commitment':
           summary = i.title;
-          location = place(i.placeId);
+          location = whereOf(week.request.commitments.find((c) => c.id === i.commitmentId) ?? {}, place(i.placeId));
           break;
         case 'meal':
           if (i.boxed) continue;

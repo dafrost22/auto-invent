@@ -2,7 +2,22 @@ import { tool } from '@strands-agents/sdk';
 import { z } from 'zod';
 import {
   PlanContext,
+  activeCommitments,
+  alternativesFor,
+  commitmentRef,
   diffWeeks,
+  fixedChangeDays,
+  optionGroup,
+  whereOf,
+  withRoom,
+  pickFixed,
+  replanFrom,
+  restoreOrphans,
+  sameFixedItems,
+  insertCommitment,
+  mergeOptions,
+  sameCommitment,
+  removeCommitment,
   findMeetingSlot,
   formatTime,
   localDate,
@@ -15,6 +30,7 @@ import {
   whatNow,
   zonedToEpoch,
   type Catalog,
+  type Commitment,
   type PlanItem,
   type PlanRequest,
   type Profile,
@@ -59,6 +75,10 @@ export function plannerTools(turn: () => TurnContext) {
   const title = (id: string) => t().catalog.byId.get(id)?.title ?? id;
 
   const propose = (p: Proposal): string => {
+    // A proposal that changes nothing would be an empty card with a promising title. Say so instead.
+    if (p.request && !p.profile && sameFixedItems(p.request, t().request) && fixedChangeDays(t().request, p.request, t().catalog, t().world.tz) !== null) {
+      return 'No change: everything in that request is already on the plan exactly as described, so nothing was proposed. Call get_day_plan and tell the attendee what is there.';
+    }
     t().proposals.push(p);
     const { added, dropped, kept } = p.diff;
     return [
@@ -73,6 +93,17 @@ export function plannerTools(turn: () => TurnContext) {
       .join(' ');
   };
 
+  const commitmentFrom = (
+    o: { title: string; date: string; start: string; end?: string | undefined; placeId: string; room?: string | undefined; kind: 'meeting' | 'event' | 'party' | 'other' },
+    n = 0,
+  ): Commitment => {
+    const tz = t().world.tz;
+    const s = zonedToEpoch(o.date, o.start, tz);
+    let e = o.end ? zonedToEpoch(o.date, o.end, tz) : s + (o.kind === 'meeting' ? 45 : 90) * 60_000;
+    if (e <= s) e += 24 * 60 * 60_000; // an end after midnight
+    return withRoom<Commitment>({ id: `c-${Date.now().toString(36)}${n ? `-${n}` : ''}`, title: o.title, start: s, end: e, placeId: checkPlace(o.placeId), kind: o.kind === 'other' ? ('event' as const) : o.kind }, o.room);
+  };
+
   const rebuild = (request: PlanRequest, profile: Profile) => {
     const { world, catalog, hints } = t();
     const scores = scoreCatalog(catalog.sessions, profile, {
@@ -80,19 +111,37 @@ export function plannerTools(turn: () => TurnContext) {
       banned: new Set(request.banned),
       ...(hints ? { llm: hints } : {}),
     });
-    return planWeek(new PlanContext(world, catalog, scores, request));
+    const ctx = new PlanContext(world, catalog, scores, request);
+    // A change to the fixed items (an event added, a pick switched) re-plans only its own day.
+    return profile === t().profile ? replanFrom(ctx, t().week, t().request) : planWeek(ctx);
+  };
+
+  /** Where an event is: the venue or room inside its property, and a nudge when nobody has said which. */
+  const where = (commitmentId: string, placeId: string | null): string => {
+    const c = t().request.commitments.find((x) => x.id === commitmentId);
+    return c?.room ? whereOf(c, place(placeId)) : `${place(placeId)} (venue or room not set)`;
+  };
+
+  /** What else the attendee has for a planned item's slot: the plan routes to the pick, the rest wait beside it. */
+  const instead = (pick: { ref: string; start: number; end: number }): string => {
+    const alts = alternativesFor(t().request, t().week, t().catalog, pick);
+    return alts.length
+      ? `; this is the pick for its slot. Also held for this time (switch with propose_choose_option): ${alts
+          .map((a) => `[${a.id}] ${a.title} ${time(a.start)}–${time(a.end)} @ ${a.kind === 'commitment' ? where(a.id, a.placeId) : whereOf(a, place(a.placeId))}${a.reserved ? ' (reserved seat)' : ''}`)
+          .join('; ')}`
+      : '';
   };
 
   const describe = (i: PlanItem): string => {
     switch (i.kind) {
       case 'session':
-        return `${time(i.start)}–${time(i.end)} [${i.sessionId}] ${title(i.sessionId)} @ ${place(i.placeId)}${i.anchor ? ' (must-see)' : ''}${i.reserved ? ' (reserved)' : ''}${i.planB.length ? `; Plan B: ${i.planB.map((b) => b.sessionId).join(', ')}` : ''}`;
+        return `${time(i.start)}–${time(i.end)} [${i.sessionId}] ${title(i.sessionId)} @ ${place(i.placeId)}${i.anchor ? ' (must-see)' : ''}${i.reserved ? ' (reserved)' : ''}${i.planB.length ? `; Plan B: ${i.planB.map((b) => b.sessionId).join(', ')}` : ''}${instead({ ref: i.sessionId, start: i.start, end: i.end })}`;
       case 'travel':
         return `${time(i.leaveBy)} leave for ${place(i.leg.to)} by ${i.leg.mode} (~${Math.round(i.leg.minutes)} min)${i.leg.mode === 'cab' ? `: ${i.leg.reason}` : ''}`;
       case 'meal':
         return `${time(i.start)} ${i.boxed ? 'boxed lunch' : i.meal} @ ${place(i.placeId)}`;
       case 'commitment':
-        return `${time(i.start)}–${time(i.end)} ${i.title} @ ${place(i.placeId)} (fixed)`;
+        return `${time(i.start)}–${time(i.end)} [${i.commitmentId}] ${i.title} @ ${where(i.commitmentId, i.placeId)} (fixed)${instead({ ref: commitmentRef(i.commitmentId), start: i.start, end: i.end })}`;
       case 'program':
         return `${time(i.start)}–${time(i.end)} ${i.title}`;
       case 'hotel':
@@ -233,25 +282,108 @@ export function plannerTools(turn: () => TurnContext) {
     tool({
       name: 'propose_add_commitment',
       description:
-        'Propose adding a fixed commitment (meeting, dinner, party, sponsored event) with a place; the day is re-planned around it, including travel there and back. The attendee approves it in the app.',
+        'Propose adding a fixed commitment (meeting, dinner, party, sponsored event) with a place; the day is re-planned around it, including travel there and back. An event or party that overlaps one already planned is added as another option for that slot (the planned one stays the main pick). The attendee approves it in the app.',
       inputSchema: z.object({
         title: z.string(),
         date: z.enum(DAYS),
         start: z.string().describe('HH:MM 24h local'),
         end: z.string().optional().describe('HH:MM 24h local; defaults to 45 min for meetings, 90 min otherwise'),
-        placeId: z.string(),
+        placeId: z.string().describe('The property (a venue or hotel id from list_places)'),
+        room: z.string().optional().describe('Where inside the property: the venue, restaurant, ballroom or room number, e.g. "Rooftop Bar" or "Room 4201". Leave out if the attendee didn\'t say'),
         kind: z.enum(['meeting', 'event', 'party', 'other']).default('meeting'),
       }),
-      callback: ({ title: ttl, date, start, end, placeId, kind }) => {
-        const tz = t().world.tz;
-        const s = zonedToEpoch(date, start, tz);
-        const e = end ? zonedToEpoch(date, end, tz) : s + (kind === 'meeting' ? 45 : 90) * 60_000;
-        const request = {
-          ...t().request,
-          commitments: [...t().request.commitments, { id: `c-${Date.now().toString(36)}`, title: ttl, start: s, end: e, placeId: checkPlace(placeId), kind: kind === 'other' ? ('event' as const) : kind }],
-        };
+      callback: ({ title: ttl, date, start, end, placeId, room, kind }) => {
+        const c = commitmentFrom({ title: ttl, date, start, end, placeId, room, kind });
+        const already = sameCommitment(t().request.commitments, c);
+        if (already) return `“${already.title}” is already on the plan [${already.id}], ${time(already.start)}–${time(already.end)} at ${place(already.placeId)}. Nothing to add.`;
+        const { commitments, optionOf } = insertCommitment(t().request.commitments, c);
+        const request = { ...t().request, commitments };
         const week = rebuild(request, t().profile);
-        return propose({ title: `Add “${ttl}” at ${place(placeId)}`, week, diff: diffWeeks(t().week, week), request });
+        return optionOf
+          ? propose({ title: `Add “${ttl}” as another option to “${optionOf.title}”`, detail: `“${optionOf.title}” stays the main pick; switching is one tap.`, week, diff: diffWeeks(t().week, week), request })
+          : propose({ title: `Add “${ttl}” at ${whereOf(c, place(placeId))}`, week, diff: diffWeeks(t().week, week), request });
+      },
+    }),
+
+    tool({
+      name: 'propose_event_options',
+      description:
+        'Propose several events the attendee is signed up for in the same slot (e.g. three evening receptions) as options: one main pick the plan routes to, the others one tap away. Include events already on the plan by their title and time; they are reused, not copied. Use this instead of adding overlapping events one by one.',
+      inputSchema: z.object({
+        options: z
+          .array(
+            z.object({
+              title: z.string(),
+              date: z.enum(DAYS),
+              start: z.string().describe('HH:MM 24h local'),
+              end: z.string().optional().describe('HH:MM 24h local; defaults to 90 min'),
+              placeId: z.string().describe('The property (a venue or hotel id from list_places)'),
+              room: z.string().optional().describe('Where inside the property: the venue, restaurant, ballroom or room number, e.g. "Rooftop Bar" or "Room 4201". Leave out if the attendee didn\'t say'),
+              kind: z.enum(['event', 'party']).default('event'),
+            }),
+          )
+          .min(2)
+          .max(6),
+        main: z.number().int().min(0).default(0).describe('Index of the main pick in options'),
+      }),
+      callback: ({ options, main }) => {
+        // Events already on the plan are reused, not copied.
+        const commitments = mergeOptions(t().request.commitments, options.map((o, n) => commitmentFrom(o, n)), Math.min(main, options.length - 1));
+        const request = { ...t().request, commitments };
+        const week = rebuild(request, t().profile);
+        const pick = activeCommitments(commitments).find((c) => sameCommitment([c], commitmentFrom(options[Math.min(main, options.length - 1)]!)));
+        const slot = pick ? optionGroup(commitments, pick.id) : [];
+        if (!pick || slot.length < 2) return 'Those came out as one event, not several: give each option its own title, time and place. Nothing was proposed.';
+        return propose({
+          title: `${slot.length} options for one slot, with “${pick.title}” as the main pick`,
+          detail: `Also held for that time: ${slot.filter((c) => c.id !== pick.id).map((c) => `“${c.title}”`).join(', ')}. Each is one tap away in the Day view.`,
+          week,
+          diff: diffWeeks(t().week, week),
+          request,
+        });
+      },
+    }),
+
+    tool({
+      name: 'propose_choose_option',
+      description:
+        'Propose making one of several clashing items the pick for its slot: another evening option, a commitment that clashes with a reserved session, or the session itself (ids shown as "Also held for this time: [id] …" in get_day_plan). The plan and its travel re-route to the pick; whatever it clashes with is set aside, never cancelled or removed.',
+      inputSchema: z.object({ id: z.string().describe('A commitment id or a session id') }),
+      callback: ({ id }) => {
+        const c = t().request.commitments.find((x) => x.id === id);
+        const s = c ? undefined : t().catalog.byId.get(id);
+        if (!c && !s) return `Unknown id ${id}. Call get_day_plan for ids.`;
+        const picked = pickFixed(t().request, t().week, t().catalog, c ? commitmentRef(c.id) : id);
+        const week = rebuild(picked, t().profile);
+        return propose({ title: `Go to “${c ? c.title : s!.title}” instead`, detail: 'What it clashes with stays on your list, one switch away.', week, diff: diffWeeks(t().week, week), request: picked });
+      },
+    }),
+
+    tool({
+      name: 'propose_event_venue',
+      description:
+        "Propose setting where inside its property an event is: the venue, restaurant, ballroom or room number (\"Rooftop Bar\", \"Room 4201\"). Use it when get_day_plan shows \"venue or room not set\" and the attendee tells you, or to correct one. Ids from get_day_plan.",
+      inputSchema: z.object({ commitmentId: z.string(), room: z.string().describe('The venue or room; empty to clear it') }),
+      callback: ({ commitmentId, room }) => {
+        const c = t().request.commitments.find((x) => x.id === commitmentId);
+        if (!c) return `Unknown commitment ${commitmentId}. Call get_day_plan for ids.`;
+        const request = { ...t().request, commitments: t().request.commitments.map((x) => (x.id === commitmentId ? withRoom(x, room) : x)) };
+        const next = request.commitments.find((x) => x.id === commitmentId)!;
+        const week = rebuild(request, t().profile);
+        return propose({ title: next.room ? `“${c.title}” is at ${whereOf(next, place(c.placeId))}` : `Clear the venue for “${c.title}”`, week, diff: diffWeeks(t().week, week), request });
+      },
+    }),
+
+    tool({
+      name: 'propose_remove_commitment',
+      description: "Propose removing a commitment or one of a slot's options (ids from get_day_plan). Removing a pick hands the slot to what was set aside for it.",
+      inputSchema: z.object({ commitmentId: z.string() }),
+      callback: ({ commitmentId }) => {
+        const c = t().request.commitments.find((x) => x.id === commitmentId);
+        if (!c) return `Unknown commitment ${commitmentId}. Call get_day_plan for ids.`;
+        const request = restoreOrphans({ ...t().request, commitments: removeCommitment(t().request.commitments, commitmentId) }, t().catalog);
+        const week = rebuild(request, t().profile);
+        return propose({ title: `Remove “${c.title}”`, week, diff: diffWeeks(t().week, week), request });
       },
     }),
 

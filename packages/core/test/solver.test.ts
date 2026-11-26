@@ -183,6 +183,20 @@ describe('planWeek', () => {
     expect(toReplay.end).toBeLessThanOrEqual(zonedToEpoch(THU, '19:15', TZ));
   });
 
+  it('arrives at a party as it starts when there is time, using the grace only when needed', () => {
+    const real = realWorld();
+    const TUE = '2026-12-01';
+    const talk = [session({ id: 'EN1', date: TUE, time: '16:30', venue: 'Encore' })];
+    const catalog = normalizeCatalog(talk, real);
+    const party = { id: 'p1', title: 'Partner reception', start: zonedToEpoch(TUE, '18:00', TZ), end: zonedToEpoch(TUE, '20:00', TZ), placeId: 'wynn', kind: 'party' as const };
+    const req = defaultPlanRequest({ days: [TUE], hotelId: 'flamingo', anchors: ['EN1'], commitments: [party] });
+    const day = planWeek(new PlanContext(real, catalog, scoreCatalog(catalog.sessions, profile), req)).days[0]!;
+    const there = day.items.find((i): i is TravelItem => i.kind === 'travel' && i.leg.to === 'wynn')!;
+    expect(there.end).toBeLessThanOrEqual(party.start);
+    const order = day.items.map((i) => i.kind);
+    expect(order.indexOf('travel', order.indexOf('session'))).toBeLessThan(order.indexOf('commitment'));
+  });
+
   it('leaves the hotel early enough to take your usual monorail', () => {
     const real = realWorld();
     const THU = '2026-12-03';

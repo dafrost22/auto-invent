@@ -94,6 +94,21 @@
   color-scheme: dark;
 }
 
+/* The Now board is a departure board in both themes: dark, with sodium for the leave-by.
+ * In dark mode it gets its own lifted navy so it still stands off the page. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .board {
+    --ink: #172a4b;
+    --paper: #f2f5f9;
+    box-shadow: inset 0 0 0 1px #2c4370;
+  }
+}
+:root[data-theme='dark'] .board {
+  --ink: #172a4b;
+  --paper: #f2f5f9;
+  box-shadow: inset 0 0 0 1px #2c4370;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -268,6 +283,8 @@ button.chip[aria-pressed='true'] {
 /* ------------------------------------------------------------ shell */
 .shell {
   display: grid;
+  /* One column that may shrink: a wide row (six day tabs on a phone) can't widen the whole app. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto 1fr auto;
   height: 100%;
 }
@@ -451,9 +468,14 @@ button.chip[aria-pressed='true'] {
 }
 .stats {
   display: flex;
-  gap: 1.25rem;
+  /* On a narrow phone the stats go to a second row rather than break "2.9 mi" in two. */
+  flex-wrap: wrap;
+  gap: 0.6rem 1.25rem;
   color: var(--ink-2);
   font-size: var(--t-s);
+}
+.stats > span {
+  white-space: nowrap;
 }
 .stats b {
   font-size: var(--t-l);
@@ -539,7 +561,8 @@ button.chip[aria-pressed='true'] {
   text-align: right;
   font-weight: 700;
   font-size: var(--t-s);
-  padding-top: 0.7rem;
+  /* Level with the first line of the row's text (and its stop on the rail). */
+  padding-top: 0.45rem;
 }
 .agenda .time small {
   display: block;
@@ -564,7 +587,7 @@ button.chip[aria-pressed='true'] {
 }
 .agenda .stop {
   position: relative;
-  margin-top: 0.85rem;
+  margin-top: 0.6rem;
   width: 0.95rem;
   height: 0.95rem;
   border-radius: 99px;
@@ -608,6 +631,22 @@ button.chip[aria-pressed='true'] {
   font-size: var(--t-s);
   color: var(--ink-2);
   border-bottom-style: dashed;
+}
+/* The mode icon stays beside its text, even when the text wraps on a phone. */
+.agenda .leg-line {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+.agenda .leg-line > svg {
+  flex: none;
+  margin-top: 0.05rem;
+}
+.agenda .leg-line > span {
+  min-width: 0;
+}
+.agenda .leg-line .estimate {
+  white-space: nowrap;
 }
 .agenda li.leg .leave {
   font-weight: 800;
@@ -1110,6 +1149,8 @@ button.chip[aria-pressed='true'] {
   overflow: auto;
   padding: 1.25rem 1.4rem 3rem;
   display: grid;
+  /* One column that may shrink: nothing inside (a long button, a URL) can make a sheet wider than itself. */
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 1rem;
   box-shadow: var(--shadow);
@@ -1150,6 +1191,12 @@ button.chip[aria-pressed='true'] {
 .diff .dropped li::marker {
   content: '– ';
   color: var(--danger);
+  font-weight: 800;
+}
+.diff .aside li::marker {
+  content: '• ';
+  /* Amber that holds its contrast in both themes. */
+  color: var(--m-cab);
   font-weight: 800;
 }
 .toasts {
@@ -1202,14 +1249,47 @@ button.chip[aria-pressed='true'] {
 }
 
 /* ------------------------------------------------------------ chat */
+/* Title, messages, message box. Only the messages scroll, so Send never leaves the screen. */
+.sheet.chat-sheet {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  align-content: stretch;
+  overflow: hidden;
+  gap: 0.75rem;
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
 .chat {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.6rem;
   align-content: start;
-  min-height: 12rem;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Room for the scrollbar without crowding the bubbles. */
+  margin-right: -0.5rem;
+  padding-right: 0.5rem;
+}
+.sheet.chat-sheet header {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.clear-confirm {
+  flex-basis: 100%;
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.65rem 0.8rem 0.7rem;
+  border: 1.5px dashed var(--sodium);
+  border-radius: var(--r-m);
+  background: var(--sodium-wash);
+  font-size: var(--t-s);
+}
+.chat .intro {
+  font-size: var(--t-s);
 }
 .chat .msg {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.4rem;
   justify-items: start;
   max-width: 88%;
@@ -1217,6 +1297,81 @@ button.chip[aria-pressed='true'] {
   border-radius: var(--r-l);
   font-size: var(--t-s);
   line-height: 1.5;
+}
+.chat .msg p {
+  /* Keep the paragraphs a reply was written in, and break long strings (addresses, links). */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* Buttons inside a bubble carry titles, so they wrap rather than run off the side. */
+.chat .msg .btn {
+  white-space: normal;
+  text-align: left;
+  border-radius: var(--r-m);
+}
+.chat .review {
+  all: unset;
+  box-sizing: border-box;
+  cursor: pointer;
+  display: grid;
+  gap: 0.05rem;
+  width: 100%;
+  padding: 0.5rem 0.75rem 0.4rem;
+  border-left: 4px solid var(--sodium);
+  border-radius: var(--r-s) var(--r-m) var(--r-m) var(--r-s);
+  background: var(--ink);
+  color: var(--paper);
+}
+.chat .review .k {
+  font-size: var(--t-xs);
+  font-weight: 750;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  opacity: 0.72;
+}
+.chat .review .t {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.chat .review.stale {
+  cursor: default;
+  background: transparent;
+  color: var(--muted);
+  border: 1px dashed var(--rule-strong);
+  border-left: 4px solid var(--rule-strong);
+}
+.chat .review.stale .t {
+  font-weight: 600;
+  text-decoration: line-through;
+  text-decoration-color: var(--rule-strong);
+}
+.chat .review.stale small {
+  font-size: var(--t-xs);
+}
+.chat .review:not(.stale):hover {
+  background: color-mix(in oklab, var(--ink) 86%, var(--paper));
+}
+.chat .review:focus-visible {
+  outline: 3px solid var(--sodium);
+  outline-offset: 2px;
+}
+.chat .msg.thinking {
+  color: var(--muted);
+  font-style: italic;
+}
+.composer {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--rule);
+}
+.composer .input {
+  flex: 1;
+  min-width: 0;
+}
+.composer .btn {
+  flex: none;
 }
 .chat .msg.you {
   justify-self: end;
@@ -1935,6 +2090,17 @@ button.chip[aria-pressed='true'] {
     gap: 0.75rem;
     padding: 0.6rem 1rem;
   }
+  /* Up to six day tabs share the width that's left beside the logo. */
+  .daytabs {
+    flex: 1;
+    min-width: 0;
+    gap: 0.1rem;
+  }
+  .daytab {
+    flex: 1 1 0;
+    min-width: 2.1rem;
+    padding-inline: 0.15rem;
+  }
   .viewnav {
     display: none;
   }
@@ -2111,4 +2277,285 @@ button.chip[aria-pressed='true'] {
   .confirm {
     animation: none;
   }
+}
+
+/* ------------------------------------------------------------ event options
+ * Several events signed up for in one slot. The route goes to the main pick; the others sit
+ * beneath it like the exits on a guide sign, each one Switch away. */
+.agenda .meta .remove {
+  font-size: var(--t-xs);
+  color: var(--muted);
+}
+.badge.pick {
+  background: var(--sodium);
+  color: #1b1300;
+}
+.event-options {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 0.6rem;
+}
+.options-sign {
+  border: 1.5px solid var(--ink);
+  border-radius: var(--r-m);
+  background: var(--card);
+  overflow: hidden;
+}
+.options-sign > header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.75rem 0.28rem;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: var(--t-xs);
+  font-weight: 750;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.options-sign > header .tab {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 2px;
+  background: var(--sodium);
+  flex: none;
+}
+.options-sign ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.options-sign li {
+  display: grid;
+  grid-template-columns: 1.1rem minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.25rem 0.55rem;
+  padding: 0.55rem 0.4rem 0.45rem 0.75rem;
+}
+.options-sign li + li {
+  border-top: 1px solid var(--rule);
+}
+.options-sign .exit {
+  color: var(--muted);
+  align-self: start;
+  margin-top: 0.15rem;
+}
+.options-sign .what {
+  display: grid;
+  min-width: 0;
+}
+.options-sign .what b {
+  font-size: var(--t-s);
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+.options-sign .what small {
+  font-size: var(--t-xs);
+  color: var(--ink-2);
+}
+.options-sign .what small .place {
+  white-space: nowrap;
+}
+.options-sign .what small .badge {
+  margin-left: 0.4rem;
+  vertical-align: 0.05rem;
+}
+/* A session among the alternatives opens its details, like a session anywhere else. */
+.options-sign .what .title {
+  all: unset;
+  cursor: pointer;
+  font-size: var(--t-s);
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+.options-sign .what .title:hover {
+  text-decoration: underline;
+}
+.options-sign .what .title:focus-visible {
+  outline: 3px solid var(--sodium);
+  outline-offset: 2px;
+}
+.options-sign li:hover .exit {
+  color: var(--sodium-ink);
+}
+.icon-btn.small {
+  width: 1.9rem;
+  height: 1.9rem;
+  color: var(--muted);
+}
+.add-option {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  width: fit-content;
+  font-size: var(--t-s);
+  font-weight: 650;
+  color: var(--ink-2);
+  padding: 0.15rem 0;
+  border-bottom: 1.5px dashed var(--rule-strong);
+}
+.add-option:hover {
+  color: var(--ink);
+  border-bottom-color: var(--ink);
+}
+.add-option:focus-visible {
+  outline: 3px solid var(--sodium);
+  outline-offset: 2px;
+}
+.option-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem 0.75rem;
+  padding: 0.8rem 0.85rem 0.85rem;
+  border: 1.5px dashed var(--rule-strong);
+  border-radius: var(--r-m);
+  background: color-mix(in oklab, var(--card) 70%, transparent);
+}
+.option-form .input {
+  min-width: 0;
+}
+.option-form .name,
+.option-form .row {
+  grid-column: 1 / -1;
+}
+.option-form .row {
+  display: flex;
+  gap: 0.5rem;
+}
+.week .block.commitment .opts {
+  display: block;
+  margin-top: 0.1rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--sodium);
+}
+/* Where an event is: the venue or room leads, and a missing one asks to be filled in. */
+.where-room {
+  all: unset;
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: underline dotted var(--rule-strong);
+  text-underline-offset: 3px;
+}
+.where-room:hover {
+  text-decoration-color: var(--ink);
+}
+/* The comma belongs to the venue, so it can never start the next line on its own. */
+.where-room::after {
+  content: ',';
+  display: inline-block;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.where-ask {
+  all: unset;
+  cursor: pointer;
+  margin-left: 0.5rem;
+  padding: 0.1rem 0.55rem 0.02rem;
+  border: 1.5px dashed var(--sodium);
+  border-radius: 999px;
+  background: var(--sodium-wash);
+  color: var(--ink);
+  font-size: var(--t-xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.where-ask:hover {
+  border-style: solid;
+}
+.where-room:focus-visible,
+.where-ask:focus-visible {
+  outline: 3px solid var(--sodium);
+  outline-offset: 2px;
+}
+.where-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  flex-basis: 100%;
+  width: 100%;
+}
+.where-edit .input {
+  flex: 1 1 11rem;
+  min-width: 0;
+  padding: 0.38rem 0.6rem 0.3rem;
+  font-size: var(--t-s);
+}
+.week .block.commitment .at {
+  display: block;
+  font-size: 0.68rem;
+  opacity: 0.8;
+}
+.board .how .room {
+  color: var(--paper);
+  font-weight: 700;
+}
+/* While an option's venue is being typed, the row is all editor: Switch and × step aside. */
+.options-sign li:has(.where-edit) {
+  grid-template-columns: 1.1rem minmax(0, 1fr);
+}
+.options-sign li:has(.where-edit) > .btn,
+.options-sign li:has(.where-edit) > .icon-btn,
+.options-sign li:has(.where-edit) > span[aria-hidden] {
+  display: none;
+}
+.options-sign .what small .where-edit {
+  margin-top: 0.35rem;
+}
+/* On a phone an option's text gets the full width, with its actions on the line below. */
+@media (max-width: 480px) {
+  .options-sign li {
+    grid-template-columns: 1.1rem minmax(0, 1fr) auto;
+    row-gap: 0.35rem;
+    padding-right: 0.6rem;
+  }
+  .options-sign li > .what {
+    grid-column: 2 / -1;
+  }
+  .options-sign li > .btn {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .options-sign li > .icon-btn,
+  .options-sign li > span[aria-hidden] {
+    grid-column: 3;
+  }
+}
+/* On the departure board: one tap to another option. */
+.now-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  padding-top: 0.65rem;
+  border-top: 1px dashed color-mix(in oklab, var(--paper) 25%, transparent);
+}
+.now-options .label {
+  font-size: var(--t-xs);
+  font-weight: 750;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--sodium);
+  margin-right: 0.15rem;
+}
+.board .now-options .btn {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  white-space: normal;
+  text-align: left;
+  border-radius: var(--r-m);
+  padding: 0.4rem 0.7rem 0.3rem;
+}
+.board .now-options .btn:hover {
+  border-color: var(--sodium);
+  background: color-mix(in oklab, var(--sodium) 14%, transparent);
+}
+.now-options .btn small {
+  font-weight: 500;
+  opacity: 0.8;
 }

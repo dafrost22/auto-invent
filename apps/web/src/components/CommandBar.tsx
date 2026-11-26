@@ -31,7 +31,7 @@ export function CommandBar() {
         if (!a.placeId) return s.toast('Where? Name a venue or hotel, like “at Caesars Palace”.', 'warn');
         const start = zonedToEpoch(date, a.start, world.tz);
         const end = a.end ? zonedToEpoch(date, a.end, world.tz) : start + (a.kind === 'meeting' ? 45 : 90) * 60_000;
-        s.addCommitment({ title: a.title, start, end, placeId: a.placeId, kind: a.kind === 'other' ? 'event' : a.kind });
+        s.addCommitment({ title: a.title, start, end, placeId: a.placeId, kind: a.kind === 'other' ? 'event' : a.kind, ...(a.room ? { room: a.room } : {}) });
         return;
       }
       case 'running_late':

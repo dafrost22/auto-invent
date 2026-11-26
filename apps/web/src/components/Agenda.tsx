@@ -2,6 +2,9 @@ import type { DayPlan, PlanItem, SessionItem } from '@auto-invent/core';
 import { Bus, Car, Footprints, TrainFront, Accessibility, Coffee, Hotel, Star, Check, X } from 'lucide-react';
 import { MODE_COLOR, MODE_LABEL, minutes, placeName, tf } from '../lib/format';
 import { useStore } from '../lib/store';
+import { EventOptions, PickBadge } from './EventOptions';
+import { Where } from './Where';
+import { routeOrder } from '../lib/route-order';
 
 const MODE_ICON = { walk: Footprints, shuttle: Bus, monorail: TrainFront, bus: Bus, cab: Car, accessible: Accessibility, stay: Footprints } as const;
 
@@ -13,6 +16,7 @@ export function Agenda({ day }: { day: DayPlan }) {
   const setCheck = useStore((s) => s.setCheck);
   const reserve = useStore((s) => s.reserve);
   const schedule = useStore((s) => s.schedule);
+  const drop = useStore((s) => s.dropCommitment);
   const t = tf(world);
 
   const row = (i: PlanItem, k: number, items: PlanItem[]) => {
@@ -43,7 +47,7 @@ export function Agenda({ day }: { day: DayPlan }) {
           </div>
           <div className={`rail ${i.leg.mode === 'walk' ? 'dashed' : ''}`} style={{ '--rail': MODE_COLOR[i.leg.mode] } as React.CSSProperties} />
           <div className="body">
-            <div className="row" style={{ gap: '0.5rem' }}>
+            <div className="leg-line">
               <Icon size={16} color={MODE_COLOR[i.leg.mode]} aria-hidden />
               <span>
                 <b>{MODE_LABEL[i.leg.mode]}</b> to {placeName(world, i.leg.to)},{' '}
@@ -116,9 +120,13 @@ export function Agenda({ day }: { day: DayPlan }) {
           <div className="body">
             <h3>{i.title}</h3>
             <div className="meta">
-              <span>{placeName(world, i.placeId)}</span>
-              <span>Fixed</span>
+              <Where commitmentId={i.commitmentId} placeId={i.placeId} />
+              <PickBadge item={i} fallback={<span>Fixed</span>} />
+              <button className="linklike remove" onClick={() => drop(i.commitmentId)}>
+                Remove
+              </button>
             </div>
+            <EventOptions item={i} />
           </div>
         </li>
       );
@@ -156,6 +164,7 @@ export function Agenda({ day }: { day: DayPlan }) {
               </span>
             )}
             {isReserved && <span className="badge reserved">Reserved</span>}
+            <PickBadge item={i} />
             {check && <span className="badge">{check === 'attended' ? 'Attended' : 'Skipped'}</span>}
           </div>
           {i.reasons[0] && <p className="why">{i.reasons.slice(0, 2).join('. ')}.</p>}
@@ -176,6 +185,7 @@ export function Agenda({ day }: { day: DayPlan }) {
             </button>
           </div>
           <PlanB item={i} />
+          <EventOptions item={i} />
         </div>
       </li>
     );
@@ -183,7 +193,7 @@ export function Agenda({ day }: { day: DayPlan }) {
 
   return (
     <ol className="agenda" aria-label="Your day, in order">
-      {day.items.map((i, k, arr) => row(i, k, arr))}
+      {routeOrder(day.items).map((i, k, arr) => row(i, k, arr))}
     </ol>
   );
 }

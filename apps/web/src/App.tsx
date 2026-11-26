@@ -12,6 +12,7 @@ import { ChatSheet, PendingSheet, SessionSheet, Toasts } from './components/Shee
 import { WeekView } from './components/WeekView';
 import { dayLong, dayNum, dayShort, miles, minutes } from './lib/format';
 import { useStore, type View } from './lib/store';
+import { dayNotes } from './lib/notes';
 
 const NAV: Array<{ view: View; label: string; icon: typeof Clock }> = [
   { view: 'now', label: 'Now', icon: Clock },
@@ -30,6 +31,16 @@ export function App() {
   useEffect(() => {
     document.getElementById('main')?.scrollTo({ top: 0 });
   }, [s.view, s.day]);
+  // A tab left open from before the event switches from the preview to the real time.
+  useEffect(() => {
+    const check = () => useStore.getState().expirePreview();
+    const id = window.setInterval(check, 60_000);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, []);
 
   const demo = s.status && s.status.mode !== 'real';
   const planned = !!s.week && s.view !== 'setup';
@@ -115,15 +126,18 @@ export function App() {
                   </span>
                 </div>
               </div>
-              {(day.warnings.length > 0 || s.week.conflicts.length > 0) && (
-                <div style={{ padding: '0 1.5rem', display: 'grid', gap: '0.35rem' }}>
-                  {[...s.week.conflicts.map((c) => c.message), ...day.warnings].slice(0, 3).map((w) => (
-                    <p key={w} className="badge" style={{ whiteSpace: 'normal', justifySelf: 'start' }}>
-                      {w}
-                    </p>
-                  ))}
-                </div>
-              )}
+              {(() => {
+                const notes = dayNotes(s.week, day, s.request, s.catalog, s.world.tz);
+                return notes.length ? (
+                  <div style={{ padding: '0 1.5rem', display: 'grid', gap: '0.35rem' }}>
+                    {notes.slice(0, 3).map((w) => (
+                      <p key={w} className="badge" style={{ whiteSpace: 'normal', justifySelf: 'start' }}>
+                        {w}
+                      </p>
+                    ))}
+                  </div>
+                ) : null;
+              })()}
               <DayLine day={day} />
               <Agenda day={day} />
             </div>

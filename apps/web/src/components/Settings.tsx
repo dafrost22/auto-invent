@@ -25,7 +25,7 @@ const SOURCE_LABEL: Record<string, string> = {
 export function Settings() {
   const s = useStore();
   const demo = s.status?.mode !== 'real';
-  const [opts, setOpts] = useState({ includeTravel: true, includeCommitments: true, includeMeals: false });
+  const [opts, setOpts] = useState({ includeTravel: true, includeCommitments: true, includeMeals: false, includeBackups: false });
   const o = s.overrides;
   const set = (patch: Partial<typeof o>) => s.setOverrides({ ...o, ...patch });
 
@@ -62,6 +62,9 @@ export function Settings() {
           <label className="row" style={{ gap: '0.4rem' }}>
             <input type="checkbox" checked={opts.includeMeals} onChange={(e) => setOpts({ ...opts, includeMeals: e.target.checked })} /> Meals
           </label>
+          <label className="row" style={{ gap: '0.4rem' }} title="Keep each slot's Plan B sessions as favorites, so you can find them in the re:Invent app">
+            <input type="checkbox" checked={opts.includeBackups} onChange={(e) => setOpts({ ...opts, includeBackups: e.target.checked })} /> Plan B sessions
+          </label>
         </div>
         <div className="row">
           <button className="btn primary" disabled={!s.week} onClick={() => void s.sync(opts)}>
@@ -76,8 +79,8 @@ export function Settings() {
           </button>
         </div>
         <p className="muted" style={{ fontSize: 'var(--t-s)' }}>
-          Reservations are never made for you. Use Reserve on a session, or the Reserve button when a watched seat opens, and confirm it. Reservations open
-          through the API on October 8, 2026.
+          Writing your plan never reserves or cancels anything. Reservations are never made for you: use Reserve on a session, or the Reserve button when
+          a watched seat opens, and confirm it.
         </p>
       </section>
 

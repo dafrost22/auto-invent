@@ -11,6 +11,8 @@ export * from './profile';
 export * from './profile-extract';
 export * from './scoring';
 export * from './plan-types';
+export * from './commitments';
+export * from './picks';
 export * from './solver';
 export * from './live';
 export * from './sync';

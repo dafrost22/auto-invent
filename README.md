@@ -11,13 +11,15 @@ Tell it who you are (paste a resume or a few lines) and the sessions you can't m
 
 Built for the re:Invent Catalog API Builder Challenge on the [AWS Events API and MCP server](https://docs.aws.amazon.com/events/latest/devguide/what-is-events-api.html).
 
-![Thursday on the map: the re:Play shuttle from Caesars Forum to Allegiant Stadium, with each leg's leave-by time](docs/images/map-replay.jpg)
+![Thursday on the map: the re:Play shuttle from Wynn to Allegiant Stadium, with each leg's leave-by time](docs/images/map-replay.jpg)
 
 *Screenshots are from demo mode, which runs on invented sessions.*
 
 ---
 
 ## Try it in two minutes (no accounts needed)
+
+**Live demo:** https://d2ulu9syo6a8zz.cloudfront.net (demo mode in your browser: dummy data, no sign-in). Or run it yourself:
 
 ```bash
 git clone https://github.com/dafrost22/auto-invent.git && cd auto-invent
@@ -84,6 +86,9 @@ The app listens only on `127.0.0.1`, and on one of the Builder ID sign-in ports 
 
 **Live the week**
 - **Now / Next** shows a departure-board view with the leave-by countdown, and a Plan B for the next slot.
+- **Keep everything, pick one.** When things clash, you keep them all and choose which one the plan (and its travel) routes to. That covers several receptions you signed up for on one evening, and a reserved session that overlaps a meeting or a ceremony. The others sit under your pick in the Day view, one Switch away (also on the Now board). Switching never cancels a seat or removes anything, and your official schedule follows the pick.
+- **Events have a venue, not just a property.** "The Venetian" isn't enough to find a party, so an event carries the venue or room inside its property ("Rooftop Bar", "Room 4201"). Say it when you add the event ("add party at the Rooftop Bar at the Venetian 8pm Mon"), or tap **Where in The Venetian?** on any event that doesn't have one. It shows on the Day, Week and Now views, and goes into the location on your official schedule and in the calendar export.
+- **A change to one day stays on that day.** Adding, removing or switching an event re-plans only its own day, and that day keeps the sessions it had wherever they still fit.
 - **Commands** you can type:
   - "add dinner at Wynn 7pm Tue"
   - "I'm running 20 min late"
@@ -123,7 +128,7 @@ The app listens only on `127.0.0.1`, and on one of the Builder ID sign-in ports 
 | `GetSession` | Seat watcher: `seatAvailability` on watched sessions, within quota |
 | `GetSchedule` | Your reservations become locked items; favorites and personal time are read for sync (through the MCP server first) |
 | `AssociateFavorites`, `DisassociateFavorite` | Sync: planned sessions become favorites; ones auto:Invent added and you later dropped are removed (MCP first) |
-| `CreatePersonalTime`, `DeletePersonalTime` | Sync: travel legs with leave-by times, meetings and meals; commitments are written the moment you apply them (MCP first) |
+| `CreatePersonalTime`, `DeletePersonalTime` | Sync: travel legs with leave-by times, meetings and meals; commitments are written the moment you apply them, and switching an evening option swaps its entry (MCP first) |
 | `ReserveSessions`, `CancelReservation` | Reserve and cancel, only after you confirm in a dialog; the local app refuses unconfirmed requests. Per-session results are shown. |
 | MCP server (`https://api.awsevents.com/mcp`) | **The main path for your schedule.** Every schedule read and write goes through the MCP tools with your Builder ID token, and falls back to REST per operation only if a call can't go through (for example, if a tool's schema doesn't match). The Strands concierge uses the same server: it reads freely, and each write (favorites, personal time) pauses for your approval. Settings shows which operations went through which surface. |
 

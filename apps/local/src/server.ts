@@ -18,7 +18,7 @@ import {
   type World,
 } from '@auto-invent/core';
 import type { Auth } from './auth';
-import { personalTimeEntries, type PersonalTimeInput } from '@auto-invent/core';
+import { SYNC_MARKER, personalTimeEntries, whereOf, withRoom, type PersonalTime, type PersonalTimeInput } from '@auto-invent/core';
 import type { AttendeeMemory } from './agent/memory';
 import type { Concierge } from './agent/concierge';
 import type { CatalogService } from './catalog-service';
@@ -253,6 +253,12 @@ export function createApp(d: AppDeps): Hono {
     }
   });
 
+  /** Clears the conversation: the concierge starts fresh. What it remembers about the attendee (memory) stays. */
+  app.post('/api/agent/reset', async (c) => {
+    await d.concierge.reset();
+    return c.json({ ok: true });
+  });
+
   app.get('/api/memory', async (c) => c.json({ items: await d.memory.list(), dir: d.memory.baseDir }));
   app.post('/api/memory', async (c) => {
     const { topic, fact } = (await c.req.json()) as { topic: string; fact: string };
@@ -382,8 +388,8 @@ export function createApp(d: AppDeps): Hono {
 
   /** A commitment the attendee just applied: written to their official schedule as personal time, via MCP. */
   app.post('/api/schedule/commitment', async (c) => {
-    const { title, start, end, placeId } = (await c.req.json()) as { title: string; start: number; end: number; placeId: string };
-    const entries = commitmentEntries(title, start, end, d.world.places.get(placeId)?.name ?? placeId, d.world.tz);
+    const { title, start, end, placeId, room } = (await c.req.json()) as { title: string; start: number; end: number; placeId: string; room?: string };
+    const entries = commitmentEntries(title, start, end, whereOf(withRoom({}, room), d.world.places.get(placeId)?.name ?? placeId), d.world.tz);
     if (d.mode === 'demo') {
       const st = await state();
       const schedule = st.demoSchedule ?? { reserved: [], favorites: [], personalTime: [] };
@@ -396,6 +402,34 @@ export function createApp(d: AppDeps): Hono {
       // A commitment past midnight is written as two blocks, since one can't cross it.
       for (const e of entries) via = (await d.gateway.createPersonalTime(e)).via;
       return c.json({ simulated: false, via });
+    } catch (err) {
+      return apiError(c, err);
+    }
+  });
+
+  /** Takes a commitment back off the official schedule (one auto:Invent wrote), e.g. after switching to another option. */
+  app.post('/api/schedule/commitment/remove', async (c) => {
+    const { title, start, end, placeId } = (await c.req.json()) as { title: string; start: number; end: number; placeId: string };
+    const wanted = commitmentEntries(title, start, end, d.world.places.get(placeId)?.name ?? placeId, d.world.tz);
+    const matches = (p: PersonalTime) =>
+      p.description?.startsWith(SYNC_MARKER) &&
+      wanted.some((w) => w.title === p.title && w.startDateTime.slice(0, 16) === p.startDateTime.slice(0, 16) && w.endDateTime.slice(0, 16) === p.endDateTime.slice(0, 16));
+    if (d.mode === 'demo') {
+      const st = await state();
+      const schedule = st.demoSchedule ?? { reserved: [], favorites: [], personalTime: [] };
+      const keep = schedule.personalTime.filter((p) => !matches(p));
+      await patchState({ demoSchedule: { ...schedule, personalTime: keep } });
+      return c.json({ simulated: true, via: 'demo', removed: schedule.personalTime.length - keep.length });
+    }
+    try {
+      const schedule = (await d.gateway.getSchedule()).value;
+      let via = 'mcp';
+      let removed = 0;
+      for (const p of schedule.personalTime.filter(matches)) {
+        via = (await d.gateway.deletePersonalTime(p.personalTimeId)).via;
+        removed++;
+      }
+      return c.json({ simulated: false, via, removed });
     } catch (err) {
       return apiError(c, err);
     }

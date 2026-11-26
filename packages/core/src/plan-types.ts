@@ -8,8 +8,17 @@ export type Commitment = {
   start: number;
   end: number;
   placeId: string;
+  /**
+   * Where inside the property: a venue, restaurant, ballroom or room number ("Rooftop Bar",
+   * "Room 4201"). A property alone isn't enough to find an event: each one is a small city.
+   */
+  room?: string;
   kind: 'meeting' | 'event' | 'party' | 'flight' | 'other';
   note?: string;
+  /** Options for the same slot share a group, e.g. several evening events signed up for at once (see `commitments.ts`). */
+  group?: string;
+  /** An option waiting on the side: not planned until the attendee switches to it. */
+  standby?: boolean;
 };
 
 export type KeynoteMode = 'in-person' | 'virtual' | 'skip';
@@ -35,6 +44,12 @@ export type PlanRequest = {
   /** Sessions the attendee holds a reservation for: locked. */
   reserved: string[];
   commitments: Commitment[];
+  /**
+   * Sessions the attendee holds (a reserved seat or a must-see) but has set aside, because
+   * something that clashes with them is their pick. They aren't planned or routed to; the seat
+   * and the favorite stay. See `picks.ts`.
+   */
+  sidelined?: string[];
   /** Sessions the attendee removed. */
   banned: string[];
   travel: TravelPrefs;
@@ -146,7 +161,13 @@ export type PlanItem = SessionItem | TravelItem | CommitmentItem | ProgramItem |
 export type Conflict = {
   kind: 'anchor-clash' | 'commitment-overlap' | 'late-connection' | 'unknown-session';
   message: string;
+  /** Session ids, or `cm:<commitment id>`. */
   ids: string[];
+  /** The day it's on. */
+  date?: string;
+  /** When two fixed items clashed: the one the plan routes to, and the one it left out. */
+  kept?: string;
+  dropped?: string;
 };
 
 export type DayStats = { sessions: number; walkKm: number; steps: number; travelMin: number; venues: string[]; cabLegs: number };

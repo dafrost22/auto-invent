@@ -37,6 +37,13 @@ export type ServerEvent =
   | { type: 'sync'; stage: string; done: number; total: number };
 
 export type Approval = { id: string; tool: string; summary: string };
+
+/** A commitment as it's written to the official schedule: the venue or room goes into the entry's location. */
+export type OfficialCommitment = { title: string; start: number; end: number; placeId: string; room?: string };
+
+/** What a sync writes. `personalTime: false` is a favorites-only sync that leaves personal time alone. */
+export type SyncChoice = { includeTravel: boolean; includeCommitments: boolean; includeMeals: boolean; includeBackups?: boolean; personalTime?: boolean };
+
 /**
  * Proof that the attendee confirmed a reservation change in the dialog. Reserving or cancelling
  * a seat is never one stray click: the type makes every caller pass it, and the local app
@@ -78,12 +85,16 @@ export interface Backend {
   parseInvite(text: string, today: string): Promise<{ title: string; start: number; end: number; location: string; placeId?: string | null } | null>;
   ask(message: string, at: { now: number; here?: string; day?: string }): Promise<AgentReply>;
   approve(decisions: Record<string, boolean>): Promise<AgentReply>;
-  addCommitment(c: { title: string; start: number; end: number; placeId: string }): Promise<{ simulated: boolean; via: string }>;
+  /** Makes the concierge forget the conversation (not what it remembers about the attendee). */
+  clearChat(): Promise<void>;
+  addCommitment(c: OfficialCommitment): Promise<{ simulated: boolean; via: string }>;
+  /** Takes a commitment auto:Invent wrote back off the official schedule. */
+  removeCommitment(c: OfficialCommitment): Promise<{ simulated: boolean; via: string; removed: number }>;
   mcpStatus(): Promise<McpStatus>;
   memory(): Promise<{ items: MemoryItem[]; dir: string | null }>;
   remember(topic: string, fact: string): Promise<void>;
   forget(key: string | null): Promise<void>;
-  sync(week: WeekPlan, options: { includeTravel: boolean; includeCommitments: boolean; includeMeals: boolean; includeBackups?: boolean }): Promise<SyncResult>;
+  sync(week: WeekPlan, options: SyncChoice): Promise<SyncResult>;
   /** Changes a reservation. Only the confirmation dialog may call these (see Confirmed). */
   reserve(sessionId: string, confirm: Confirmed): Promise<{ simulated: boolean; result: BulkResult }>;
   cancel(sessionId: string, confirm: Confirmed): Promise<void>;
@@ -118,7 +129,10 @@ class HttpBackend implements Backend {
     (await http<{ event: Awaited<ReturnType<Backend['parseInvite']>> }>('POST', '/api/invite/parse', { text, today }).catch(() => null))?.event ?? null;
   ask = (message: string, at: { now: number; here?: string; day?: string }) => http<AgentReply>('POST', '/api/agent', { message, ...at });
   approve = (decisions: Record<string, boolean>) => http<AgentReply>('POST', '/api/agent/approve', { decisions });
-  addCommitment = (c: { title: string; start: number; end: number; placeId: string }) => http<{ simulated: boolean; via: string }>('POST', '/api/schedule/commitment', c);
+  clearChat = async () => void (await http('POST', '/api/agent/reset'));
+  addCommitment = (c: OfficialCommitment) => http<{ simulated: boolean; via: string }>('POST', '/api/schedule/commitment', c);
+  removeCommitment = (c: OfficialCommitment) =>
+    http<{ simulated: boolean; via: string; removed: number }>('POST', '/api/schedule/commitment/remove', c);
   mcpStatus = () => http<McpStatus>('GET', '/api/mcp/status');
   memory = () => http<{ items: MemoryItem[]; dir: string | null }>('GET', '/api/memory');
   remember = async (topic: string, fact: string) => void (await http('POST', '/api/memory', { topic, fact }).catch(() => undefined));
@@ -195,8 +209,12 @@ class StaticDemoBackend implements Backend {
   async approve(): Promise<AgentReply> {
     throw new ApiError('llm-unavailable', 'The public demo has no AI agent.');
   }
+  async clearChat() {}
   async addCommitment() {
     return { simulated: true, via: 'demo' };
+  }
+  async removeCommitment() {
+    return { simulated: true, via: 'demo', removed: 0 };
   }
   async mcpStatus(): Promise<McpStatus> {
     return { demo: true, connected: false, tools: [], counts: { mcp: 0, rest: 0 }, recent: [], lastError: null };

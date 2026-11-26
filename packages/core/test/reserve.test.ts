@@ -26,6 +26,14 @@ describe('reservation day', () => {
     expect(list[0]!.why).toBe('Must-see');
   });
 
+  it('leaves out sessions that take no reservations once seating is open', () => {
+    const raw = [session({ id: 'OPEN', time: '09:00', venue: 'Venetian' }), { ...session({ id: 'FINALE', time: '13:00', venue: 'Venetian' }), isReservable: false }];
+    const catalog = normalizeCatalog(raw, w);
+    const scores = scoreCatalog(catalog.sessions, { ...emptyProfile(), services: ['AWS Lambda'] });
+    const week = planWeek(new PlanContext(w, catalog, scores, defaultPlanRequest({ days: ['2026-11-30'], hotelId: 'venetian', anchors: ['OPEN', 'FINALE'] })));
+    expect(reservationList(week, catalog, scores).map((s) => s.sessionId)).toEqual(['OPEN']);
+  });
+
   const slots: ReservationSlot[] = [
     { sessionId: 'A', backups: ['A2', 'A3'], date: 'd', start: 1, priority: 3, why: '' },
     { sessionId: 'B', backups: [], date: 'd', start: 2, priority: 2, why: '' },

@@ -6,6 +6,7 @@ import {
   planWeek,
   scoreCatalog,
   type Catalog,
+  type LlmHints,
   type PlanRequest,
   type Profile,
   type WeekPlan,
@@ -15,7 +16,8 @@ import type { CatalogService } from './catalog-service';
 import type { Store } from './store';
 
 /** What the web app persists: enough to rebuild a planning context outside the browser. */
-export type SavedPlanning = { profile?: Profile; request?: PlanRequest; week?: WeekPlan; llmHints?: Record<string, { score: number; why: string }> };
+/** The web app saves Claude's rerank as `hints`; `llmHints` is the older name, still read. */
+export type SavedPlanning = { profile?: Profile; request?: PlanRequest; week?: WeekPlan; hints?: LlmHints | null; llmHints?: LlmHints };
 
 export async function planningContext(
   mode: 'real' | 'demo',
@@ -31,7 +33,7 @@ export async function planningContext(
   const scores = scoreCatalog(catalog.sessions, profile, {
     pinned: new Set(request.anchors),
     banned: new Set(request.banned),
-    ...(saved.llmHints ? { llm: saved.llmHints } : {}),
+    ...((saved.hints ?? saved.llmHints) ? { llm: (saved.hints ?? saved.llmHints)! } : {}),
   });
   const ctx = new PlanContext(world, catalog, scores, request);
   return { ctx, catalog, week: saved.week ?? planWeek(ctx), saved };

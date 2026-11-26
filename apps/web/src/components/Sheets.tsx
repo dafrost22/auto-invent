@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Star, X, Eye, EyeOff } from 'lucide-react';
 import { dayLong, placeName, tf } from '../lib/format';
+import { newNotes } from '../lib/notes';
 import { useStore } from '../lib/store';
 
-function Sheet({ label, onClose, children }: { label: string; onClose: () => void; children: React.ReactNode }) {
+function Sheet({ label, onClose, children, className }: { label: string; onClose: () => void; children: React.ReactNode; className?: string }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', k);
@@ -11,7 +12,7 @@ function Sheet({ label, onClose, children }: { label: string; onClose: () => voi
   }, [onClose]);
   return (
     <div className="scrim" onClick={onClose}>
-      <aside className="sheet" role="dialog" aria-label={label} onClick={(e) => e.stopPropagation()}>
+      <aside className={className ? `sheet ${className}` : 'sheet'} role="dialog" aria-label={label} onClick={(e) => e.stopPropagation()}>
         {children}
       </aside>
     </div>
@@ -25,15 +26,21 @@ export function PendingSheet() {
   const apply = useStore((s) => s.applyPending);
   const discard = useStore((s) => s.discardPending);
   const world = useStore((s) => s.world);
+  const current = useStore((s) => s.week);
   const t = tf(world);
   if (!pending) return null;
   const line = (id: string) => {
     const s = catalog?.byId.get(id);
     return s ? `${s.title} (${new Date(s.start).toLocaleDateString('en-US', { weekday: 'short', timeZone: world.tz })} ${t(s.start)}, ${placeName(world, s.venueId)})` : id;
   };
-  const { added, dropped, kept } = pending.diff;
-  const warnings = pending.week.days.flatMap((d) => d.warnings);
-  const conflicts = pending.week.conflicts;
+  const { added, kept } = pending.diff;
+  // A session set aside for a clashing pick leaves the plan but not the attendee's hands.
+  const aside = new Set(pending.request?.sidelined ?? []);
+  const setAside = pending.diff.dropped.filter((id) => aside.has(id));
+  const dropped = pending.diff.dropped.filter((id) => !aside.has(id));
+  const reserved = useStore.getState().request?.reserved ?? [];
+  // Only what this change newly causes: notes already on the plan aren't repeated here.
+  const notes = newNotes(current, pending.week);
   return (
     <Sheet label="Proposed change" onClose={discard}>
       <header>
@@ -41,7 +48,20 @@ export function PendingSheet() {
       </header>
       {pending.detail && <p className="muted">{pending.detail}</p>}
       <div className="diff">
-        {added.length === 0 && dropped.length === 0 && <p>No sessions change. Travel and timing are updated.</p>}
+        {added.length === 0 && dropped.length === 0 && setAside.length === 0 && <p>No sessions change. Travel and timing are updated.</p>}
+        {setAside.length > 0 && (
+          <div>
+            <h3>Sets aside {setAside.length}</h3>
+            <ul className="aside">
+              {setAside.map((id) => (
+                <li key={id}>
+                  {line(id)}
+                  <small className="muted"> {reserved.includes(id) ? 'Your seat stays reserved.' : 'It stays a favorite.'}</small>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {added.length > 0 && (
           <div>
             <h3>Adds {added.length}</h3>
@@ -63,7 +83,7 @@ export function PendingSheet() {
           </div>
         )}
         <p className="muted">Keeps {kept.length} sessions as they are.</p>
-        {[...conflicts.map((c) => c.message), ...warnings].slice(0, 4).map((w) => (
+        {notes.slice(0, 4).map((w) => (
           <p key={w} className="badge" style={{ whiteSpace: 'normal' }}>
             {w}
           </p>
@@ -217,22 +237,55 @@ export function Toasts() {
 export function ChatSheet() {
   const s = useStore();
   const [text, setText] = useState('');
+  const [clearing, setClearing] = useState(false);
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [s.chat.length, s.chatOpen]);
+  // Braces matter: Chrome's scroll methods now return a Promise, and an effect may only return a cleanup function.
+  useEffect(() => {
+    void end.current?.scrollIntoView({ block: 'end' });
+  }, [s.chat.length, s.chatOpen, s.busy]);
   if (!s.chatOpen) return null;
   return (
-    <Sheet label="Conversation with auto:Invent" onClose={() => s.openChat(false)}>
+    // Three rows: the title, the messages (the only part that scrolls) and the message box,
+    // which stays in view however long the conversation gets.
+    <Sheet className="chat-sheet" label="Conversation with auto:Invent" onClose={() => s.openChat(false)}>
       <header>
         <h2>Ask auto:Invent</h2>
+        {s.chat.length > 0 && !clearing && (
+          <button className="btn small quiet" onClick={() => setClearing(true)} disabled={!!s.busy}>
+            Clear
+          </button>
+        )}
         <button className="icon-btn" onClick={() => s.openChat(false)} aria-label="Close">
           <X size={18} />
         </button>
+        {clearing && (
+          <div className="clear-confirm" role="alertdialog" aria-label="Clear the conversation">
+            <p>
+              Clear this conversation? Suggestions you haven’t applied go with it. Your plan, and what auto:Invent remembers about you, stay as they are.
+            </p>
+            <div className="row" style={{ gap: '0.4rem' }}>
+              <button
+                className="btn small primary"
+                autoFocus
+                onClick={() => {
+                  setClearing(false);
+                  void s.clearChat();
+                }}
+              >
+                Clear conversation
+              </button>
+              <button className="btn small" onClick={() => setClearing(false)}>
+                Keep it
+              </button>
+            </div>
+          </div>
+        )}
       </header>
-      <p className="muted" style={{ fontSize: 'var(--t-s)' }}>
-        Runs on the Strands Agents SDK with Claude on Bedrock in your AWS account, and works with your official re:Invent schedule through the Events MCP
-        server. It asks before changing anything, never reserves for you, and remembers your preferences on this computer (see Settings).
-      </p>
       <div className="chat">
+        <p className="muted intro">
+          Runs on the Strands Agents SDK with Claude on Bedrock in your AWS account, and works with your official re:Invent schedule through the Events
+          MCP server. It asks before changing anything, never reserves for you, and remembers your preferences on this computer (see Settings).
+        </p>
         {s.chat.length === 0 && (
           <p className="muted">
             Try “I have a customer dinner at Wynn at 7 on Tuesday”, “what should I do now?” or “I’d rather not walk after dark”.
@@ -241,11 +294,21 @@ export function ChatSheet() {
         {s.chat.map((m, k) => (
           <div key={k} className={`msg ${m.role}`}>
             <p>{m.text}</p>
-            {m.proposals?.map((p, j) => (
-              <button key={j} className="btn small primary" onClick={() => s.review(p)}>
-                Review: {p.title}
-              </button>
-            ))}
+            {m.proposals?.map((p, j) =>
+              // Worked out against a plan that has since changed: applying it would undo what came after.
+              (s.week?.generatedAt ?? 0) >= p.week.generatedAt ? (
+                <div key={j} className="review stale">
+                  <span className="k">No longer current</span>
+                  <span className="t">{p.title}</span>
+                  <small>Your plan has changed since this was suggested. Ask again if you still want it.</small>
+                </div>
+              ) : (
+                <button key={j} className="review" onClick={() => s.review(p)}>
+                  <span className="k">Review change</span>
+                  <span className="t">{p.title}</span>
+                </button>
+              ),
+            )}
             {m.approvals?.map((a) => (
               <div key={a.id} className="approval" role="group" aria-label="Approve a change to your re:Invent schedule">
                 <p>{a.summary}?</p>
@@ -271,10 +334,15 @@ export function ChatSheet() {
             {m.tools && m.tools.length > 0 && <small className="muted">Used {m.tools.join(', ')}</small>}
           </div>
         ))}
+        {s.busy && (
+          <div className="msg agent thinking" role="status">
+            {s.busy}
+          </div>
+        )}
         <div ref={end} />
       </div>
       <form
-        className="row"
+        className="composer"
         onSubmit={(e) => {
           e.preventDefault();
           if (!text.trim()) return;
@@ -282,7 +350,7 @@ export function ChatSheet() {
           setText('');
         }}
       >
-        <input className="input" style={{ flex: 1 }} value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask or tell auto:Invent something" aria-label="Message" />
+        <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask or tell auto:Invent something" aria-label="Message" />
         <button className="btn primary" type="submit" disabled={!!s.busy}>
           Send
         </button>

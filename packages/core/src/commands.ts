@@ -6,7 +6,7 @@ import { normalizeName, type World } from './world';
  * This parser needs no LLM; the local app can use Claude for phrasing it doesn't catch.
  */
 export type Intent =
-  | { intent: 'add_commitment'; args: { title: string; date: string | null; start: string | null; end: string | null; placeId: string | null; kind: 'meeting' | 'event' | 'party' | 'other' } }
+  | { intent: 'add_commitment'; args: { title: string; date: string | null; start: string | null; end: string | null; placeId: string | null; room: string | null; kind: 'meeting' | 'event' | 'party' | 'other' } }
   | { intent: 'running_late'; args: { minutes: number } }
   | { intent: 'session_full'; args: { hint: string } }
   | { intent: 'what_now'; args: { placeId: string | null } }
@@ -80,6 +80,32 @@ export function findPlace(world: World, s: string): string | null {
   return best?.id ?? null;
 }
 
+const DAY_WORD = /\b(?:on\s+)?(?:mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:r|rs|rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|today|tonight|tomorrow)\b/i;
+const CLOCK = /\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|\b\d{1,2}:\d{2}\b/i;
+const EDGE = /^(?:[\s,;:.\-–]|\b(?:the|in|at|inside|of|resort|hotel|casino)\b)+|(?:[\s,;:.\-–]|\b(?:the|in|at|inside|of|from|resort|hotel|casino)\b)+$/gi;
+
+/**
+ * The spot inside the property, from "at the Rooftop Bar, Venetian 8pm": what follows "at", up to
+ * the time or the day, with the property's own name taken out.
+ */
+export function roomFrom(world: World, text: string, placeId: string | null): string | null {
+  const m = text.match(/\s(?:at|@)\s+(.+)$/i);
+  if (!m || !placeId) return null;
+  let seg = m[1]!;
+  const cut = [seg.search(CLOCK), seg.search(DAY_WORD)].filter((i) => i >= 0);
+  if (cut.length) seg = seg.slice(0, Math.min(...cut));
+  const names = [world.places.get(placeId)?.name ?? '', ...[...world.aliases].filter(([, id]) => id === placeId).map(([alias]) => alias)]
+    .map(normalizeName)
+    .filter((n) => n.length >= 3)
+    .sort((a, b) => b.length - a.length);
+  for (const n of names) {
+    const words = n.split(' ').map((w) => w.replace(/[^a-z0-9]/g, ''));
+    seg = seg.replace(new RegExp(`\\b(?:the\\s+)?${words.join('[^a-z0-9]+')}\\b`, 'i'), ' ');
+  }
+  seg = seg.replace(/\s+/g, ' ').replace(EDGE, '').trim();
+  return seg.length >= 2 ? seg : null;
+}
+
 export function parseCommand(text: string, world: World, today?: string): Intent {
   const t = text.trim();
   const lower = t.toLowerCase();
@@ -116,23 +142,29 @@ export function parseCommand(text: string, world: World, today?: string): Intent
   if (/\b(add|have|got|booked|schedule)\b/.test(lower) || parseTimes(t).length > 0) {
     const times = parseTimes(t);
     const placeId = findPlace(world, t);
-    const kind: 'meeting' | 'event' | 'party' | 'other' = /\b(meeting|meet|call|1:1|customer)\b/.test(lower)
+    // An explicit meeting or call wins; otherwise social words beat "customer" ("customer
+    // appreciation reception" is a party, and can be one of several options that evening).
+    const kind: 'meeting' | 'event' | 'party' | 'other' = /\b(meeting|call|1:1)\b/.test(lower)
       ? 'meeting'
-      : /\b(party|reception|happy hour|drinks)\b/.test(lower)
+      : /\b(party|reception|happy hour|drinks|mixer|social)\b/.test(lower)
         ? 'party'
-        : /\b(dinner|lunch|breakfast|event|show)\b/.test(lower)
-          ? 'event'
-          : 'other';
+        : /\b(meet|customer)\b/.test(lower)
+          ? 'meeting'
+          : /\b(dinner|lunch|breakfast|event|show|meetup)\b/.test(lower)
+            ? 'event'
+            : 'other';
     const title =
       t
-        .replace(/^(please\s+)?(add|i have|i've got|got|have|schedule|booked)\s+(a|an)?\s*/i, '')
+        // "a" and "an" are dropped only as whole words ("add Awards ceremony" keeps its A), and a
+        // day only as a whole day name ("Sundowner" is not Sunday).
+        .replace(/^(please\s+)?(add|i have|i've got|got|have|schedule|booked)\s+((a|an)\s+)?/i, '')
         .replace(/\s+(at|@)\s+.*$/i, '')
-        .replace(/\s+(on\s+)?(mon|tue|tues|wed|thu|thur|thurs|fri|sun)[a-z]*\b.*$/i, '')
+        .replace(/\s+(on\s+)?(mon(day)?|tue(s|sday)?|wed(nesday)?|thu(r|rs|rsday)?|fri(day)?|sat(urday)?|sun(day)?)\b.*$/i, '')
         .replace(TIME, '')
         .trim() || 'Commitment';
     return {
       intent: 'add_commitment',
-      args: { title: cap(title), date: findDay(lower, today), start: times[0] ?? null, end: times[1] ?? null, placeId, kind },
+      args: { title: cap(title), date: findDay(lower, today), start: times[0] ?? null, end: times[1] ?? null, placeId, room: roomFrom(world, t, placeId), kind },
     };
   }
 

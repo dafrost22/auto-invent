@@ -34,26 +34,33 @@ export function ReservationDay() {
     <section className="reserve-day" aria-labelledby="reserve-day-title">
       <div className="reserve-head">
         <div>
-          <h2 id="reserve-day-title">Reservation day</h2>
-          <p className="muted">
-            Reserved seating opens <b>October 6</b> in the re:Invent app and attendee portal, in two waves: half the seats at <b>9:00 AM PDT</b> and the
-            rest at <b>5:00 PM PDT</b>{apiOpen ? '' : '. auto:Invent can reserve for you from October 8'}. Reserve in this order: hands-on formats fill
-            first. If one is full, take a backup, then try the original again at 5:00 PM.
-          </p>
+          <h2 id="reserve-day-title">{apiOpen ? 'Not reserved yet' : 'Reservation day'}</h2>
+          {apiOpen ? (
+            <p className="muted">
+              These planned sessions don't have a seat yet. Seats free up when people cancel, so a full session is worth another try later. If one is
+              full, take a backup that still has room.
+            </p>
+          ) : (
+            <p className="muted">
+              Reserved seating opens <b>October 6</b> in the re:Invent app and attendee portal, in two waves: half the seats at <b>9:00 AM PDT</b> and the
+              rest at <b>5:00 PM PDT</b>. auto:Invent can reserve for you from October 8. Reserve in this order: hands-on formats fill first. If one is
+              full, take a backup, then try the original again at 5:00 PM.
+            </p>
+          )}
         </div>
         <div className="row">
           <button
             className="btn primary"
             disabled={!!s.busy}
             title="Your re:Invent favorites become exactly your planned sessions (plus any you chose to keep), so the official app shows what to reserve."
-            onClick={() => void s.sync({ includeTravel: false, includeCommitments: false, includeMeals: false, includeBackups: false })}
+            onClick={() => void s.sync({ includeTravel: false, includeCommitments: false, includeMeals: false, includeBackups: false, personalTime: false })}
           >
             Favorite my plan in re:Invent
           </button>
           <button
             className="btn quiet"
             disabled={!!s.busy}
-            onClick={() => void s.sync({ includeTravel: false, includeCommitments: false, includeMeals: false, includeBackups: true })}
+            onClick={() => void s.sync({ includeTravel: false, includeCommitments: false, includeMeals: false, includeBackups: true, personalTime: false })}
           >
             Include backups too
           </button>

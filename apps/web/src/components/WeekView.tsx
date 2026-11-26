@@ -1,4 +1,4 @@
-import { zonedToEpoch } from '@auto-invent/core';
+import { alternativesFor, commitmentRef, whereOf, zonedToEpoch } from '@auto-invent/core';
 import { MODE_COLOR, dayNum, dayShort, miles, placeName, tf } from '../lib/format';
 import { useStore } from '../lib/store';
 import { ReservationDay } from './ReservationDay';
@@ -10,6 +10,7 @@ export function WeekView() {
   const select = useStore((s) => s.select);
   const setDay = useStore((s) => s.setDay);
   const setView = useStore((s) => s.setView);
+  const request = useStore((s) => s.request);
   if (!week) return null;
   const t = tf(world);
   const H0 = 7;
@@ -85,8 +86,18 @@ export function WeekView() {
               }
               if (i.kind === 'commitment') {
                 return (
-                  <div key={i.id} className="block commitment" style={{ top: y, height: h }} title={i.title}>
+                  <div
+                    key={i.id}
+                    className="block commitment"
+                    style={{ top: y, height: h }}
+                    title={`${i.title} (${t(i.start)}, ${whereOf(request?.commitments.find((c) => c.id === i.commitmentId) ?? {}, placeName(world, i.placeId))})`}
+                  >
                     <b>{i.title}</b>
+                    <small className="at">{whereOf(request?.commitments.find((c) => c.id === i.commitmentId) ?? {}, placeName(world, i.placeId))}</small>
+                    {(() => {
+                      const n = request && catalog ? alternativesFor(request, week, catalog, { ref: commitmentRef(i.commitmentId), start: i.start, end: i.end }).length : 0;
+                      return n ? <small className="opts">+{n} option{n === 1 ? '' : 's'}</small> : null;
+                    })()}
                   </div>
                 );
               }

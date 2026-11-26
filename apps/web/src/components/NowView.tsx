@@ -4,6 +4,7 @@ import { LocateFixed } from 'lucide-react';
 import { haversineKm } from '@auto-invent/core';
 import { MODE_LABEL, dayLong, minutes, placeName, relative, tf } from '../lib/format';
 import { EVENT_DAYS, useStore } from '../lib/store';
+import { NowOptions } from './EventOptions';
 
 /** Live mode, phone-first: Now / Next / Leave by, like a departure board. */
 export function NowView() {
@@ -33,7 +34,11 @@ export function NowView() {
     const items = day?.items ?? [];
     const current = items.find((i) => (i.kind === 'session' || i.kind === 'commitment') && i.start <= now && i.end > now);
     const nextStop = items.find((i) => (i.kind === 'session' || i.kind === 'commitment' || (i.kind === 'program' && !i.virtual)) && i.start > now);
-    const leg = items.find((i): i is TravelItem => i.kind === 'travel' && i.end > now && (!nextStop || i.start <= nextStop.start));
+    // The trip to the next stop. A party's trip can leave after it starts (a little late is fine).
+    const leg = items.find(
+      (i): i is TravelItem =>
+        i.kind === 'travel' && i.end > now && (!nextStop || i.start <= nextStop.start || ('placeId' in nextStop && i.leg.to === nextStop.placeId && i.start < nextStop.end)),
+    );
     return { current, nextStop, leg };
   }, [day, now]);
 
@@ -56,6 +61,12 @@ export function NowView() {
   if (!week) return null;
   const local = epochToLocal(now, world.tz);
   const nextSession = next.nextStop?.kind === 'session' ? (next.nextStop as SessionItem) : null;
+  // What else is held for the time of the thing you're heading to, or the one you're at.
+  const fixed = (i: typeof next.nextStop) => (i?.kind === 'commitment' || i?.kind === 'session' ? i : null);
+  // A property isn't enough to find an event: say which venue or room.
+  const stop = next.nextStop;
+  const nextRoom = stop?.kind === 'commitment' ? s.request?.commitments.find((c) => c.id === stop.commitmentId)?.room : undefined;
+  const eventNow = fixed(next.nextStop) ?? fixed(next.current);
 
   return (
     <div className="now">
@@ -78,6 +89,7 @@ export function NowView() {
               </span>
               {next.leg.leg.steps.length > 1 && <span>{next.leg.leg.steps.join('. ')}.</span>}
               {next.nextStop && <span>Starts {t(next.nextStop.start)}{nextSession ? `, be at the door by ${t(nextSession.arriveBy)}` : ''}.</span>}
+              {nextRoom && <span className="room">It’s at {nextRoom}.</span>}
             </div>
           </>
         ) : next.nextStop ? (
@@ -89,6 +101,7 @@ export function NowView() {
             <h2>{title(next.nextStop)}</h2>
             <div className="how">
               <span>Same venue as you: {placeName(world, 'placeId' in next.nextStop ? next.nextStop.placeId : here)}.</span>
+              {nextRoom && <span className="room">It’s at {nextRoom}.</span>}
             </div>
           </>
         ) : (
@@ -102,6 +115,7 @@ export function NowView() {
             </div>
           </>
         )}
+        {eventNow && <NowOptions item={eventNow} />}
         <div className="actions" role="group" aria-label="Running late">
           <span style={{ alignSelf: 'center', fontWeight: 700, fontSize: 'var(--t-s)' }}>Running late:</span>
           {[10, 20, 30].map((m) => (

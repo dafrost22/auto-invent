@@ -13,6 +13,7 @@ import type {
   TravelItem,
   WeekPlan,
 } from './plan-types';
+import { activeCommitments } from './commitments';
 import type { Scored } from './scoring';
 import { MIN, windowToEpochs, zonedToEpoch } from './time';
 import { planLeg, stepsFor, type Leg, type PlaceRef } from './travel';
@@ -216,13 +217,14 @@ export function solveDay(ctx: PlanContext, input: DaySolveInput): DaySolveResult
     if (prev && prev.end > m.start) {
       const loser = m.kind === 'keynote' ? m : prev.kind === 'keynote' ? prev : m;
       if (loser === prev) kept.pop();
+      const winner = loser === prev ? m : prev;
       conflicts.push({
         kind: m.kind === 'commitment' || prev.kind === 'commitment' ? 'commitment-overlap' : 'anchor-clash',
-        message: `${labelOf(ctx, prev)} and ${labelOf(ctx, m)} can't both happen (including travel time). Kept ${labelOf(
-          ctx,
-          loser === prev ? m : prev,
-        )}.`,
+        message: `${labelOf(ctx, prev)} and ${labelOf(ctx, m)} can't both happen (including travel time). Kept ${labelOf(ctx, winner)}.`,
         ids: [prev.key, m.key],
+        date,
+        kept: winner.key,
+        dropped: loser.key,
       });
       if (loser === prev) kept.push(m);
       continue;
@@ -254,6 +256,7 @@ export function solveDay(ctx: PlanContext, input: DaySolveInput): DaySolveResult
         !takenIds.has(s.id) &&
         !input.usedGroups.has(s.groupKey) &&
         !req.banned.includes(s.id) &&
+        !(req.sidelined ?? []).includes(s.id) &&
         s.start >= dayStart &&
         s.end <= Math.max(dayEnd, dayStart) &&
         (ctx.scores.get(s.id)?.tier ?? 'skip') !== 'skip' &&
@@ -499,8 +502,17 @@ function buildDay(
     }
 
     items.push(itemFor(ctx, a));
-    const arriveBy = b.kind === 'end' ? undefined : b.start - b.buffer * MIN;
-    const leg = arriveBy === undefined ? ctx.leg(a.place, b.place, a.end) : ctx.legWithin(a.place, b.place, a.end, arriveBy);
+    let arriveBy = b.kind === 'end' ? undefined : b.start - b.buffer * MIN;
+    let leg = arriveBy === undefined ? ctx.leg(a.place, b.place, a.end) : ctx.legWithin(a.place, b.place, a.end, arriveBy);
+    // A party's grace (a negative buffer) is for when you can't make the doors, like re:Play's
+    // shuttles. With time to spare, arrive as it starts, the same way, rather than wait to leave.
+    if (arriveBy !== undefined && b.buffer < 0) {
+      const onTime = ctx.legWithin(a.place, b.place, a.end, b.start);
+      if (!onTime.late && (onTime.mode !== 'cab' || leg.mode === 'cab') && a.end + Math.ceil(onTime.minutes) * MIN <= b.start) {
+        arriveBy = b.start;
+        leg = onTime;
+      }
+    }
     if (lunchAt?.pair === k) {
       items.push({ kind: 'meal', id: `meal:lunch:${date}`, meal: 'lunch', start: lunchAt.from, end: lunchAt.to, placeId: lunchAt.placeId, boxed: false });
     }
@@ -642,20 +654,19 @@ export function planWeek(ctx: PlanContext): WeekPlan {
   const anchorMoves: Record<string, string> = {};
   const usedGroups = new Set<string>();
 
-  // 1. Fixed items: reservations and commitments.
+  // 1. Fixed items: reservations and commitments. A session the attendee set aside for a
+  // clashing pick isn't planned: the seat stays theirs, the plan just doesn't route to it.
+  const sidelined = new Set(req.sidelined ?? []);
   const mandatoryByDay = new Map<string, NormSession[]>(req.days.map((d) => [d, []]));
   for (const id of req.reserved) {
     const s = catalog.byId.get(id);
-    if (!s) continue;
+    if (!s || sidelined.has(id)) continue;
     mandatoryByDay.get(s.date)?.push(s);
     usedGroups.add(s.groupKey);
   }
   const commitmentsByDay = new Map<string, Commitment[]>(req.days.map((d) => [d, []]));
-  for (const c of req.commitments) {
-    const d = req.days.find((day) => {
-      const s = zonedToEpoch(day, '00:00', tz);
-      return c.start >= s && c.start < s + 24 * 60 * MIN;
-    });
+  for (const c of activeCommitments(req.commitments)) {
+    const d = commitmentDay(req, tz, c);
     if (d) commitmentsByDay.get(d)!.push(c);
   }
 
@@ -670,8 +681,10 @@ export function planWeek(ctx: PlanContext): WeekPlan {
 
   for (const a of anchors) {
     if (usedGroups.has(a.groupKey)) continue;
+    // A set-aside instance is skipped, but its repeats can still be placed.
     const instances = [a, ...(catalog.groups.get(a.groupKey) ?? []).filter((id) => id !== a.id).map((id) => catalog.byId.get(id)!)]
-      .filter((s) => s && req.days.includes(s.date));
+      .filter((s) => s && req.days.includes(s.date) && !sidelined.has(s.id));
+    if (instances.length === 0) continue;
     const fit =
       instances.find((s) => fitsDay(ctx, s, mandatoryByDay.get(s.date) ?? [], commitmentsByDay.get(s.date) ?? [], true)) ??
       instances.find((s) => fitsDay(ctx, s, mandatoryByDay.get(s.date) ?? [], commitmentsByDay.get(s.date) ?? [], false));
@@ -684,6 +697,7 @@ export function planWeek(ctx: PlanContext): WeekPlan {
         kind: 'anchor-clash',
         message: `Your must-see “${a.title}” clashes with other fixed items${instances.length > 1 ? ' at every time it runs' : ''}. Pick which to keep.`,
         ids: [a.id],
+        date: a.date,
       });
     }
   }
@@ -726,10 +740,181 @@ export function planWeek(ctx: PlanContext): WeekPlan {
   return { generatedAt: Date.now(), request: req, days, conflicts, anchorMoves, watchLater, totals };
 }
 
+/** The planned day a commitment falls on, if any. */
+export function commitmentDay(req: PlanRequest, tz: string, c: Commitment): string | undefined {
+  return req.days.find((day) => {
+    const s = zonedToEpoch(day, '00:00', tz);
+    return c.start >= s && c.start < s + 24 * 60 * MIN;
+  });
+}
+
+const stable = (v: unknown): string =>
+  v === null || typeof v !== 'object'
+    ? JSON.stringify(v) ?? 'null'
+    : Array.isArray(v)
+      ? `[${v.map(stable).join(',')}]`
+      : `{${Object.keys(v as object)
+          .filter((k) => (v as Record<string, unknown>)[k] !== undefined)
+          .sort()
+          .map((k) => `${JSON.stringify(k)}:${stable((v as Record<string, unknown>)[k])}`)
+          .join(',')}}`;
+
+/** Everything in a request except the fixed items an attendee adds, removes and switches between. */
+const planningKey = (req: PlanRequest): string => {
+  const { commitments: _c, sidelined: _s, ...rest } = req;
+  return stable(rest);
+};
+
+/**
+ * The days a change touches, when the only difference between two requests is their fixed
+ * items: commitments added, removed, moved or switched, and sessions set aside or brought back.
+ * Null when anything else differs (must-sees, preferences, days…), which needs a full re-plan.
+ */
+export function fixedChangeDays(base: PlanRequest, next: PlanRequest, catalog: Catalog, tz: string): string[] | null {
+  if (planningKey(base) !== planningKey(next)) return null;
+  const days = new Set<string>();
+  const sig = (c: Commitment) => [c.title, c.start, c.end, c.placeId, c.kind].join('|');
+  const a = new Map(activeCommitments(base.commitments).map((c) => [c.id, c]));
+  const b = new Map(activeCommitments(next.commitments).map((c) => [c.id, c]));
+  for (const id of new Set([...a.keys(), ...b.keys()])) {
+    const x = a.get(id);
+    const y = b.get(id);
+    if (x && y && sig(x) === sig(y)) continue;
+    for (const c of [x, y]) {
+      const d = c && commitmentDay(next, tz, c);
+      if (d) days.add(d);
+    }
+  }
+  const sa = new Set(base.sidelined ?? []);
+  const sb = new Set(next.sidelined ?? []);
+  for (const id of new Set([...sa, ...sb])) {
+    if (sa.has(id) === sb.has(id)) continue;
+    const d = catalog.byId.get(id)?.date;
+    if (d && next.days.includes(d)) days.add(d);
+  }
+  return [...days];
+}
+
+/** Whether two requests hold the same fixed items in the same state: nothing added, removed, switched or set aside. */
+export function sameFixedItems(a: PlanRequest, b: PlanRequest): boolean {
+  const byId = (list: Commitment[]) => stable([...list].sort((x, y) => x.id.localeCompare(y.id)));
+  const aside = (r: PlanRequest) => stable([...(r.sidelined ?? [])].sort());
+  return byId(a.commitments) === byId(b.commitments) && aside(a) === aside(b);
+}
+
+/** How strongly a re-planned day holds on to the sessions it already had. */
+const STICKY_VALUE = 100;
+
+/** The day a conflict is on, for plans saved before conflicts recorded it. */
+export function conflictDay(c: Conflict, req: PlanRequest, catalog: Catalog, tz: string): string | undefined {
+  if (c.date) return c.date;
+  for (const id of c.ids) {
+    if (id.startsWith('cm:')) {
+      const cm = req.commitments.find((x) => x.id === id.slice(3));
+      const d = cm && commitmentDay(req, tz, cm);
+      if (d) return d;
+    } else {
+      const d = catalog.byId.get(id)?.date;
+      if (d) return d;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Re-plans only the given days and leaves every other day exactly as it was. Adding an evening
+ * event on Monday must not reshuffle Tuesday. A re-planned day keeps the sessions it had
+ * wherever they still fit, so only what the change displaces moves.
+ */
+export function replanDays(ctx: PlanContext, prev: WeekPlan, dates: string[]): WeekPlan {
+  const { req, catalog, world } = ctx;
+  const tz = world.tz;
+  const sidelined = new Set(req.sidelined ?? []);
+  const target = new Set(dates.filter((d) => req.days.includes(d)));
+  const sessionsOf = (d: DayPlan | undefined) => (d?.items ?? []).filter((i): i is SessionItem => i.kind === 'session');
+
+  // Repeats already used on the days that stay as they are.
+  const usedGroups = new Set<string>();
+  const placedGroups = new Set<string>();
+  for (const d of prev.days) {
+    for (const i of sessionsOf(d)) {
+      const g = catalog.byId.get(i.sessionId)?.groupKey;
+      if (!g) continue;
+      placedGroups.add(g);
+      if (!target.has(d.date)) usedGroups.add(g);
+    }
+  }
+  for (const id of req.reserved) {
+    const s = catalog.byId.get(id);
+    if (s && !sidelined.has(id) && !target.has(s.date)) usedGroups.add(s.groupKey);
+  }
+
+  const candidateCount = (d: string) => catalog.sessions.filter((s) => s.date === d && !s.allDay).length;
+  const results = new Map<string, DayPlan>();
+  const conflicts: Conflict[] = [];
+  for (const date of [...target].sort((a, b) => candidateCount(a) - candidateCount(b))) {
+    const before = sessionsOf(prev.days.find((d) => d.date === date));
+    const mandatory = new Map<string, NormSession>();
+    const fix = (id: string) => {
+      const s = catalog.byId.get(id);
+      if (s && s.date === date && !sidelined.has(id) && !req.banned.includes(id)) mandatory.set(id, s);
+    };
+    for (const id of req.reserved) fix(id);
+    for (const i of before) if (i.anchor) fix(i.sessionId);
+    // A must-see coming back to this day: it had clashed or been set aside, so it isn't placed anywhere.
+    for (const id of req.anchors) {
+      const s = catalog.byId.get(id);
+      if (s && !placedGroups.has(s.groupKey) && !usedGroups.has(s.groupKey)) fix(id);
+    }
+
+    // What the day already had stays a candidate at the tier it was planned with, and outweighs
+    // anything new, so it only moves when the change leaves it no room.
+    const sticky = new Map(ctx.scores);
+    for (const i of before) {
+      const sc = sticky.get(i.sessionId);
+      sticky.set(i.sessionId, { id: i.sessionId, score: sc?.score ?? i.score, reasons: sc?.reasons ?? i.reasons, tier: i.tier, value: (sc?.value ?? 0) + STICKY_VALUE });
+    }
+    const r = solveDay(new PlanContext(world, catalog, sticky, req), {
+      date,
+      origin: { place: req.hotelId, time: null },
+      mandatorySessions: [...mandatory.values()],
+      commitments: activeCommitments(req.commitments).filter((c) => commitmentDay(req, tz, c) === date),
+      usedGroups,
+    });
+    for (const g of r.chosenGroups) usedGroups.add(g);
+    conflicts.push(...r.conflicts);
+    attachPlanB(ctx, r.day);
+    results.set(date, r.day);
+  }
+
+  const days = req.days.map((d) => results.get(d) ?? prev.days.find((x) => x.date === d)).filter((d): d is DayPlan => !!d);
+  const totals = days.reduce(
+    (t, d) => ({ sessions: t.sessions + d.stats.sessions, walkKm: t.walkKm + d.stats.walkKm, steps: t.steps + d.stats.steps }),
+    { sessions: 0, walkKm: 0, steps: 0 },
+  );
+  totals.walkKm = Math.round(totals.walkKm * 10) / 10;
+  const untouched = prev.conflicts.filter((c) => {
+    const d = conflictDay(c, prev.request, catalog, tz) ?? conflictDay(c, req, catalog, tz);
+    return !d || !target.has(d);
+  });
+  return { generatedAt: Date.now(), request: req, days, conflicts: [...untouched, ...conflicts], anchorMoves: prev.anchorMoves, watchLater: prev.watchLater, totals };
+}
+
+/**
+ * Plans `ctx.req`, starting from the plan the attendee already has. When the request differs
+ * from `base` only in its fixed items, just the days those touch are re-planned; anything
+ * else is a full re-plan.
+ */
+export function replanFrom(ctx: PlanContext, prev: WeekPlan | null, base: PlanRequest | null): WeekPlan {
+  if (!prev || !base) return planWeek(ctx);
+  const dates = fixedChangeDays(base, ctx.req, ctx.catalog, ctx.world.tz);
+  return dates === null ? planWeek(ctx) : replanDays(ctx, prev, dates);
+}
+
 /**
  * Minutes after a party starts that still count as on time: re:Play runs four hours, and its
- * shuttles start only 15 minutes before the doors open. Legs leave as late as they can, so this
- * is also how late you arrive: keep it short.
+ * shuttles start only 15 minutes before the doors open. The plan uses it only when it has to:
+ * with time to spare you arrive as the party starts.
  */
 export const PARTY_GRACE_MIN = 30;
 

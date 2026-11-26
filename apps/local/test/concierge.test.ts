@@ -15,7 +15,7 @@ import {
   type StreamOptions,
 } from '@strands-agents/sdk';
 import { NS, fakeEventsMcp } from './support/fake-events-mcp';
-import { EventsClient, defaultPlanRequest, emptyProfile, zonedToEpoch } from '@auto-invent/core';
+import { EventsClient, defaultPlanRequest, emptyProfile, zonedToEpoch, type Commitment } from '@auto-invent/core';
 import { Auth } from '../src/auth';
 import { AttendeeMemory } from '../src/agent/memory';
 import { Concierge } from '../src/agent/concierge';
@@ -61,7 +61,7 @@ class ScriptedModel extends Model<BaseModelConfig> {
   }
 }
 
-async function setup(steps: Step[], extra: { mcpTransport?: () => never } = {}) {
+async function setup(steps: Step[], extra: { mcpTransport?: () => never; commitments?: Commitment[] } = {}) {
   const home = await mkdtemp(join(tmpdir(), 'ai-agent-'));
   const store = new Store(home);
   const world = await loadWorld();
@@ -69,11 +69,12 @@ async function setup(steps: Step[], extra: { mcpTransport?: () => never } = {}) 
   const profile = { ...emptyProfile(), services: ['AWS Lambda', 'Amazon EventBridge'], topics: ['Serverless Compute'], levels: [300, 400] };
   await store.write('demo-state.json', {
     profile,
-    request: defaultPlanRequest({ days: ['2026-11-30', '2026-12-01', '2026-12-02'], hotelId: 'flamingo' }),
+    request: { ...defaultPlanRequest({ days: ['2026-11-30', '2026-12-01', '2026-12-02'], hotelId: 'flamingo' }), commitments: extra.commitments ?? [] },
   });
   const memory = new AttendeeMemory('demo', home);
   const model = new ScriptedModel(steps);
-  const concierge = new Concierge({ mode: 'demo', llm: new Llm(), memory, store, catalog, world, auth: new Auth(store, 8485), model, ...extra });
+  const { commitments: _c, ...rest } = extra;
+  const concierge = new Concierge({ mode: 'demo', llm: new Llm(), memory, store, catalog, world, auth: new Auth(store, 8485), model, ...rest });
   return { concierge, memory, model, world, home };
 }
 
@@ -104,6 +105,117 @@ describe('concierge (Strands agent loop with a scripted model)', () => {
     expect(mem.some((m) => m.topic === 'People to meet' && m.facts.some((f) => f.includes('Octank')))).toBe(true);
   });
 
+  it('keeps several evening events as options for one slot, and switches between them', async () => {
+    const { concierge, world } = await setup([
+      {
+        tool: 'propose_event_options',
+        input: {
+          options: [
+            { title: 'Partner happy hour', date: '2026-12-01', start: '18:00', end: '20:00', placeId: 'wynn' },
+            { title: 'Community meetup', date: '2026-12-01', start: '18:30', end: '21:00', placeId: 'venetian', kind: 'party' },
+          ],
+          main: 0,
+        },
+      },
+      { text: 'Both are on your list; the happy hour is the main pick.' },
+    ]);
+    const now = zonedToEpoch('2026-12-01', '10:00', world.tz);
+    const r = await concierge.ask('I signed up for two things Tuesday evening', { now });
+    expect(r.proposals).toHaveLength(1);
+    const commitments = r.proposals[0]!.request!.commitments;
+    expect(commitments.map((c) => [c.title, !!c.standby])).toEqual([
+      ['Partner happy hour', false],
+      ['Community meetup', true],
+    ]);
+    const tue = r.proposals[0]!.week.days.find((d) => d.date === '2026-12-01')!;
+    expect(tue.items.filter((i) => i.kind === 'commitment').map((i) => i.kind === 'commitment' && i.title)).toEqual(['Partner happy hour']);
+    expect(r.proposals[0]!.week.conflicts).toEqual([]);
+  });
+
+  it('switches the pick for a slot, and leaves the other days alone', async () => {
+    const tz = 'America/Los_Angeles';
+    const commitments: Commitment[] = [
+      { id: 'a', title: 'Partner happy hour', start: zonedToEpoch('2026-12-01', '18:00', tz), end: zonedToEpoch('2026-12-01', '20:00', tz), placeId: 'wynn', kind: 'event', group: 'a' },
+      { id: 'b', title: 'Community meetup', start: zonedToEpoch('2026-12-01', '18:30', tz), end: zonedToEpoch('2026-12-01', '21:00', tz), placeId: 'venetian', kind: 'event', group: 'a', standby: true },
+    ];
+    const { concierge, world } = await setup([{ tool: 'get_day_plan', input: { date: '2026-12-01' } }, { tool: 'propose_choose_option', input: { id: 'b' } }, { text: 'Ready to review.' }], { commitments });
+    const r = await concierge.ask('Go to the meetup instead', { now: zonedToEpoch('2026-12-01', '10:00', world.tz) });
+    const p = r.proposals[0]!;
+    expect(p.request!.commitments.map((c) => [c.id, !!c.standby])).toEqual([
+      ['a', true],
+      ['b', false],
+    ]);
+    const titles = (date: string) => p.week.days.find((d) => d.date === date)!.items.flatMap((i) => (i.kind === 'commitment' ? [i.title] : []));
+    expect(titles('2026-12-01')).toEqual(['Community meetup']);
+    // Only Tuesday was re-planned: no session anywhere else moved.
+    expect(p.diff.added.concat(p.diff.dropped).every((id) => p.week.days.find((d) => d.date === '2026-12-01')!.items.some((i) => i.kind === 'session' && i.sessionId === id))).toBe(true);
+  });
+
+  it('adds a second party that starts at the same time and property as another option, and proposes nothing for a repeat', async () => {
+    const tz = 'America/Los_Angeles';
+    const first: Commitment = { id: 'h', title: 'AnyCompany after-hours party at the Rooftop Bar', start: zonedToEpoch('2026-11-30', '20:00', tz), end: zonedToEpoch('2026-11-30', '23:00', tz), placeId: 'venetian', kind: 'party' };
+    const { concierge, model, world } = await setup(
+      [
+        { tool: 'propose_add_commitment', input: { title: 'Example Corp welcome party at Café Lumière', date: '2026-11-30', start: '20:00', end: '22:00', placeId: 'venetian', kind: 'party' } },
+        { tool: 'propose_add_commitment', input: { title: 'AnyCompany after-hours party at the Rooftop Bar', date: '2026-11-30', start: '20:00', end: '23:00', placeId: 'venetian', kind: 'party' } },
+        { text: 'The second party is ready to review as an option.' },
+      ],
+      { commitments: [first] },
+    );
+    const r = await concierge.ask('Also the Example Corp party Monday at 8', { now: zonedToEpoch('2026-11-30', '10:00', world.tz) });
+    expect(r.proposals).toHaveLength(1);
+    expect(r.proposals[0]!.title).toMatch(/Example Corp welcome party.*another option.*AnyCompany/);
+    expect(r.proposals[0]!.request!.commitments.map((c) => [c.title.split(' ')[0], !!c.standby])).toEqual([
+      ['AnyCompany', false],
+      ['Example', true],
+    ]);
+    // The repeat was turned down, and the model was told why.
+    expect(JSON.stringify(model.seen[model.seen.length - 1])).toMatch(/already on the plan/);
+  });
+
+  it('keeps the venue inside the property, flags an event that has none, and can fill it in later', async () => {
+    const tz = 'America/Los_Angeles';
+    const bare: Commitment = { id: 'bare', title: 'Partner dinner', start: zonedToEpoch('2026-12-01', '19:00', tz), end: zonedToEpoch('2026-12-01', '21:00', tz), placeId: 'wynn', kind: 'event' };
+    const { concierge, model, world } = await setup(
+      [
+        { tool: 'propose_add_commitment', input: { title: 'After-hours party', date: '2026-11-30', start: '20:00', end: '23:00', placeId: 'venetian', room: 'Rooftop Bar', kind: 'party' } },
+        { tool: 'get_day_plan', input: { date: '2026-12-01' } },
+        { tool: 'propose_event_venue', input: { commitmentId: 'bare', room: 'Steakhouse, Table 12' } },
+        { text: 'Both are ready to review.' },
+      ],
+      { commitments: [bare] },
+    );
+    const r = await concierge.ask('Party at the Rooftop Bar in the Venetian Monday 8 to 11. The dinner is at the steakhouse, table 12.', { now: zonedToEpoch('2026-11-30', '10:00', world.tz) });
+    expect(r.proposals[0]!.title).toBe('Add “After-hours party” at Rooftop Bar, The Venetian');
+    expect(r.proposals[0]!.request!.commitments.find((c) => c.title === 'After-hours party')).toMatchObject({ placeId: 'venetian', room: 'Rooftop Bar' });
+    // The plan the model read said the dinner had no venue yet.
+    expect(JSON.stringify(model.seen)).toMatch(/Partner dinner @ Wynn \(venue or room not set\)/);
+    expect(r.proposals[1]!.title).toBe('“Partner dinner” is at Steakhouse, Table 12, Wynn');
+    expect(r.proposals[1]!.request!.commitments.find((c) => c.id === 'bare')!.room).toBe('Steakhouse, Table 12');
+    expect(r.proposals[1]!.diff).toMatchObject({ added: [], dropped: [] });
+  });
+
+  it('reuses an event already on the plan when it becomes one of the options', async () => {
+    const { concierge, world } = await setup([
+      {
+        tool: 'propose_event_options',
+        input: {
+          options: [
+            { title: 'Vendor evening', date: '2026-11-30', start: '18:30', end: '21:30', placeId: 'venetian' },
+            { title: 'Welcome reception', date: '2026-11-30', start: '18:10', end: '19:00', placeId: 'venetian' },
+          ],
+          main: 0,
+        },
+      },
+      { text: 'Ready to review.' },
+    ], { commitments: [{ id: 'c-welcome', title: 'Welcome reception', start: zonedToEpoch('2026-11-30', '18:10', 'America/Los_Angeles'), end: zonedToEpoch('2026-11-30', '19:00', 'America/Los_Angeles'), placeId: 'venetian', kind: 'event' }] });
+    const r = await concierge.ask('Add the vendor evening Monday; I also have the welcome reception', { now: zonedToEpoch('2026-11-30', '10:00', world.tz) });
+    const commitments = r.proposals[0]!.request!.commitments;
+    expect(commitments.filter((c) => c.title === 'Welcome reception')).toHaveLength(1);
+    expect(commitments.find((c) => c.title === 'Welcome reception')).toMatchObject({ id: 'c-welcome', standby: true });
+    expect(r.proposals[0]!.week.conflicts).toEqual([]);
+  });
+
   it('keeps the conversation across agent instances (session persistence)', async () => {
     const { concierge, model, world } = await setup([{ text: 'Noted.' }]);
     const now = zonedToEpoch('2026-12-01', '10:00', world.tz);
@@ -111,6 +223,17 @@ describe('concierge (Strands agent loop with a scripted model)', () => {
     await concierge.ask('What did I just say?', { now });
     const lastCall = JSON.stringify(model.seen[model.seen.length - 1]);
     expect(lastCall).toMatch(/I like chalk talks/);
+  });
+
+  it('forgets the conversation when it is cleared, but not what it remembers about the attendee', async () => {
+    const { concierge, memory, model, world } = await setup([{ text: 'Noted.' }]);
+    const now = zonedToEpoch('2026-12-01', '10:00', world.tz);
+    await memory.remember('Preferences', 'Prefers hands-on sessions');
+    await concierge.ask('The codeword is pineapple', { now });
+    await concierge.reset();
+    await concierge.ask('Hello again', { now });
+    expect(JSON.stringify(model.seen[model.seen.length - 1])).not.toMatch(/pineapple/);
+    expect((await memory.list()).some((m) => m.facts.some((f) => f.includes('hands-on')))).toBe(true);
   });
 
   it('never lets the agent reserve seats', async () => {

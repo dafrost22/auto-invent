@@ -37,18 +37,21 @@ const walkUp = (s: NormSession | undefined) => !!s && s.seat === 'walkUp';
  */
 export function reservationList(week: WeekPlan, catalog: Catalog, scores: Map<string, Scored>, reserved: string[] = []): ReservationSlot[] {
   const already = new Set(reserved);
+  // Before seating opens nothing is reservable yet; after, a session that isn't takes no reservation.
+  const open = catalog.sessions.some((x) => x.reservable);
+  const noSeat = (s: NormSession | undefined) => walkUp(s) || (open && !!s && !s.reservable);
   const slots: ReservationSlot[] = [];
   for (const d of week.days) {
     for (const i of d.items) {
       if (i.kind !== 'session') continue;
       const item = i as SessionItem;
       const s = catalog.byId.get(item.sessionId);
-      if (!s || walkUp(s) || already.has(s.id)) continue;
+      if (!s || noSeat(s) || already.has(s.id)) continue;
       const scarcity = SCARCITY[s.type.toLowerCase()] ?? 4;
       const band = s.seat ? BAND[s.seat] ?? 0 : 0;
       const score = scores.get(s.id)?.score ?? 0;
       const priority = (item.anchor ? 1000 : 0) + scarcity * 20 + band * 10 + score * 10;
-      const backups = item.planB.map((b) => b.sessionId).filter((id) => !walkUp(catalog.byId.get(id)) && !already.has(id));
+      const backups = item.planB.map((b) => b.sessionId).filter((id) => !noSeat(catalog.byId.get(id)) && !already.has(id));
       slots.push({
         sessionId: s.id,
         backups,

@@ -1,4 +1,5 @@
 import type { NormSession } from './catalog';
+import { activeCommitments } from './commitments';
 import type { DayPlan, PlanItem, SessionItem, WeekPlan } from './plan-types';
 import { PlanContext, attachPlanB, solveDay, statsFor } from './solver';
 import { MIN, localDate, windowToEpochs, zonedToEpoch } from './time';
@@ -35,14 +36,16 @@ export function replanDay(
     }
   }
 
-  const lockedIds = new Set([
-    ...req.reserved,
-    ...(prev?.items ?? []).filter((i): i is SessionItem => i.kind === 'session' && i.anchor).map((i) => i.sessionId),
-  ]);
+  const sidelined = new Set(req.sidelined ?? []);
+  const lockedIds = new Set(
+    [...req.reserved, ...(prev?.items ?? []).filter((i): i is SessionItem => i.kind === 'session' && i.anchor).map((i) => i.sessionId)].filter(
+      (id) => !sidelined.has(id),
+    ),
+  );
   const mandatorySessions = [...lockedIds]
     .map((id) => ctx.catalog.byId.get(id))
     .filter((s): s is NormSession => !!s && s.date === date && s.start >= from.time && !req.banned.includes(s.id));
-  const commitments = req.commitments.filter((c) => localDate(c.start, ctx.world.tz) === date && c.start >= from.time);
+  const commitments = activeCommitments(req.commitments).filter((c) => localDate(c.start, ctx.world.tz) === date && c.start >= from.time);
 
   const r = solveDay(liveCtx, {
     date,
@@ -64,7 +67,7 @@ export function replanDay(
     added: [...after].filter((id) => !before.has(id)),
   };
   const days = week.days.map((d) => (d.date === date ? day : d));
-  return { week: { ...week, days, conflicts: [...week.conflicts, ...r.conflicts] }, day, diff };
+  return { week: { ...week, generatedAt: Date.now(), days, conflicts: [...week.conflicts, ...r.conflicts] }, day, diff };
 }
 
 export type NowOption = {
