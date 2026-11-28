@@ -1,4 +1,9 @@
-<p align="center"><img src="assets/brand/auto-invent-logo.png" alt="auto:Invent" width="360"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/auto-invent-logo-on-dark.png">
+    <img src="assets/brand/auto-invent-logo.png" alt="auto:Invent" width="360">
+  </picture>
+</p>
 
 **auto:Invent** plans your AWS re:Invent 2026 week around the Las Vegas Strip, then keeps the plan working while you're there.
 

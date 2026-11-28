@@ -308,11 +308,12 @@ button.chip[aria-pressed='true'] {
   height: 100%;
   width: auto;
 }
-:root[data-theme='dark'] .brand img {
+/* The wordmark is navy on transparent: on dark paper it is flipped to light, wherever it is shown. */
+:root[data-theme='dark'] .brand-img {
   filter: invert(1) brightness(1.8);
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .brand img {
+  :root:not([data-theme='light']) .brand-img {
     filter: invert(1) brightness(1.8);
   }
 }
