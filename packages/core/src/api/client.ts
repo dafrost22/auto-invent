@@ -44,6 +44,11 @@ const KIND_BY_STATUS: Record<number, EventsErrorKind> = {
   503: 'unavailable',
 };
 
+/** The typed error for an API status, wherever it was reported (the MCP server puts a refusal in the result body). */
+export function eventsApiError(status: number, message: string, retryAfterSec?: number): EventsApiError {
+  return new EventsApiError(KIND_BY_STATUS[status] ?? 'service', status, message, retryAfterSec);
+}
+
 export type EventsClientOptions = {
   /** Returns the current access token, or undefined for anonymous calls. */
   getAccessToken?: () => Promise<string | undefined>;

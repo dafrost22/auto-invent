@@ -21,7 +21,7 @@ const raw = [
   session({ id: 'M2', date: MON, time: '13:00', venue: 'Venetian', services: ['AWS Lambda'] }),
   session({ id: 'T1', date: TUE, time: '12:00', venue: 'Venetian', services: ['AWS Lambda'] }),
   session({ id: 'T2', date: TUE, time: '12:00', venue: 'Venetian', services: ['Amazon S3'] }),
-  session({ id: 'HELD', date: TUE, time: '15:00', venue: 'Wynn', services: ['AWS Lambda'] }),
+  session({ id: 'HELD', date: TUE, time: '14:00', venue: 'Wynn', services: ['AWS Lambda'] }),
 ];
 const catalog = normalizeCatalog(raw, w);
 const lambda = scoreCatalog(catalog.sessions, { ...emptyProfile(), services: ['AWS Lambda'] });
@@ -57,30 +57,30 @@ describe('a change to one day', () => {
 });
 
 describe('choosing between things that clash', () => {
-  const ceremony = cm('AWARDS', TUE, '15:00', '16:00', 'venetian');
-  const req = base({ reserved: ['HELD'], commitments: [ceremony] });
+  const briefing = cm('BRIEFING', TUE, '14:00', '15:00', 'venetian');
+  const req = base({ reserved: ['HELD'], commitments: [briefing] });
   const plan = (r: PlanRequest, prev: WeekPlan | null = null, from: PlanRequest | null = null) => replanFrom(new PlanContext(w, catalog, lambda, r), prev, from);
 
   it('keeps both, plans one, and offers the other beside it', () => {
     const week = plan(req);
     expect(fixedTitles(week, TUE)).toEqual(['HELD']);
-    expect(week.conflicts).toEqual([expect.objectContaining({ date: TUE, kept: 'HELD', dropped: 'cm:AWARDS' })]);
+    expect(week.conflicts).toEqual([expect.objectContaining({ date: TUE, kept: 'HELD', dropped: 'cm:BRIEFING' })]);
     const held = catalog.byId.get('HELD')!;
     expect(alternativesFor(req, week, catalog, { ref: 'HELD', start: held.start, end: held.end })).toEqual([
-      expect.objectContaining({ ref: 'cm:AWARDS', kind: 'commitment', title: 'Event AWARDS', source: 'clash' }),
+      expect.objectContaining({ ref: 'cm:BRIEFING', kind: 'commitment', title: 'Event BRIEFING', source: 'clash' }),
     ]);
   });
 
   it('routes the plan to whichever the attendee picks, and never gives up the seat', () => {
     const week = plan(req);
-    const picked = pickFixed(req, week, catalog, commitmentRef('AWARDS'));
+    const picked = pickFixed(req, week, catalog, commitmentRef('BRIEFING'));
     expect(picked.sidelined).toEqual(['HELD']);
     expect(picked.reserved).toEqual(['HELD']);
     const after = plan(picked, week, req);
-    expect(fixedTitles(after, TUE)).toEqual(['Event AWARDS']);
+    expect(fixedTitles(after, TUE)).toEqual(['Event BRIEFING']);
     expect(after.conflicts).toEqual([]);
     expect(after.days.find((d) => d.date === TUE)!.items.some((i) => i.kind === 'travel' && i.leg.to === 'wynn')).toBe(false);
-    expect(alternativesFor(picked, after, catalog, { ref: 'cm:AWARDS', start: ceremony.start, end: ceremony.end })).toEqual([
+    expect(alternativesFor(picked, after, catalog, { ref: 'cm:BRIEFING', start: briefing.start, end: briefing.end })).toEqual([
       expect.objectContaining({ ref: 'HELD', kind: 'session', reserved: true, source: 'set-aside' }),
     ]);
     // Monday is untouched by a Tuesday choice.
@@ -94,31 +94,31 @@ describe('choosing between things that clash', () => {
     expect(again.conflicts).toEqual([]);
     const held = catalog.byId.get('HELD')!;
     expect(alternativesFor(back, again, catalog, { ref: 'HELD', start: held.start, end: held.end })).toEqual([
-      expect.objectContaining({ ref: 'cm:AWARDS', source: 'set-aside' }),
+      expect.objectContaining({ ref: 'cm:BRIEFING', source: 'set-aside' }),
     ]);
   });
 
   it('brings a set-aside session back when what it gave way to is removed', () => {
-    const picked = pickFixed(req, plan(req), catalog, commitmentRef('AWARDS'));
-    const removed = restoreOrphans({ ...picked, commitments: removeCommitment(picked.commitments, 'AWARDS') }, catalog);
+    const picked = pickFixed(req, plan(req), catalog, commitmentRef('BRIEFING'));
+    const removed = restoreOrphans({ ...picked, commitments: removeCommitment(picked.commitments, 'BRIEFING') }, catalog);
     expect(removed.sidelined).toEqual([]);
     expect(fixedTitles(plan(removed), TUE)).toEqual(['HELD']);
   });
 
   it('keeps a set-aside must-see as a favorite when syncing', () => {
-    const mustSee = base({ anchors: ['HELD'], commitments: [ceremony] });
-    const picked = pickFixed(mustSee, plan(mustSee), catalog, commitmentRef('AWARDS'));
+    const mustSee = base({ anchors: ['HELD'], commitments: [briefing] });
+    const picked = pickFixed(mustSee, plan(mustSee), catalog, commitmentRef('BRIEFING'));
     expect(picked.sidelined).toEqual(['HELD']);
     const sync = computeSync(plan(picked), { reserved: [], favorites: ['HELD'], personalTime: [] }, w, { includeTravel: false, includeCommitments: false, includeMeals: false, managedFavorites: ['HELD'] });
-    expect(sync.favoritesToRemove).toEqual([]);
+    expect(sync.staleFavorites).toEqual([]);
   });
 
   it('folds a restated copy of an event into the one already there', () => {
-    const a = cm('A', MON, '18:10', '19:00', 'venetian');
-    const merged = dedupeCommitments([a, { ...a, id: 'COPY', group: 'g', standby: true }, { ...cm('V', MON, '18:30', '21:30', 'venetian'), group: 'g' }]);
+    const a = cm('A', MON, '17:45', '19:00', 'wynn');
+    const merged = dedupeCommitments([a, { ...a, id: 'COPY', group: 'g', standby: true }, { ...cm('B', MON, '18:00', '21:00', 'wynn'), group: 'g' }]);
     expect(merged.map((c) => [c.id, c.group, !!c.standby])).toEqual([
       ['A', 'g', true],
-      ['V', 'g', false],
+      ['B', 'g', false],
     ]);
   });
 });

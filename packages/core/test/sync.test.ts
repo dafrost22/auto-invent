@@ -5,7 +5,7 @@ import { defaultPlanRequest } from '../src/plan-types';
 import { emptyProfile } from '../src/profile';
 import { scoreCatalog } from '../src/scoring';
 import { PlanContext, planWeek } from '../src/solver';
-import { CONTINUED_SUFFIX, PERSONAL_TIME_LIMITS, SYNC_MARKER, computeSync, desiredPersonalTime, personalTimeEntries } from '../src/sync';
+import { CONTINUED_SUFFIX, PERSONAL_TIME_LIMITS, PERSONAL_TIME_MIN_MINUTES, SYNC_MARKER, computeSync, desiredPersonalTime, isSyncEntry, personalTimeEntries } from '../src/sync';
 import { zonedToEpoch } from '../src/time';
 import { session, testWorld } from './helpers';
 
@@ -58,6 +58,19 @@ describe('sync to the official schedule', () => {
     expect(s.favoritesToAdd).not.toContain('X1');
   });
 
+  it('leaves favorites alone when asked to write travel and events only', () => {
+    const { week: plan } = week();
+    const schedule = { reserved: [], favorites: ['GONE', 'MINE'], personalTime: [] };
+    const all = computeSync(plan, schedule, w, { ...opts, managedFavorites: ['GONE'] });
+    // A favorite auto:Invent added, whose session has left the plan, is offered for review; the attendee's own never is.
+    expect(all.staleFavorites).toEqual(['GONE']);
+    expect(all.favoritesToAdd.length).toBeGreaterThan(0);
+    const blocksOnly = computeSync(plan, schedule, w, { ...opts, managedFavorites: ['GONE'], favorites: false });
+    expect(blocksOnly.favoritesToAdd).toEqual([]);
+    expect(blocksOnly.staleFavorites).toEqual([]);
+    expect(blocksOnly.personalTimeToCreate).toEqual(all.personalTimeToCreate);
+  });
+
   it('leaves personal time alone in a favorites-only sync', () => {
     const { week: plan } = week();
     const first = desiredPersonalTime(plan, w, opts)[0]!;
@@ -73,7 +86,7 @@ describe('sync to the official schedule', () => {
     const withTbd = { ...plan, request: { ...plan.request, anchors: ['TBD1'] } };
     const sync = computeSync(withTbd, { reserved: [], favorites: [], personalTime: [] }, w, { ...opts, managedFavorites: ['TBD1'] });
     expect(sync.favoritesToAdd).toContain('TBD1');
-    expect(sync.favoritesToRemove).not.toContain('TBD1');
+    expect(sync.staleFavorites).not.toContain('TBD1');
   });
 
   it('keeps extra favorites, and drops backups from favorites when they are left out', () => {
@@ -81,7 +94,7 @@ describe('sync to the official schedule', () => {
     const withExtra = { ...plan, request: { ...plan.request, extraFavorites: ['INTEREST1'] } };
     const backup = 'OLD-BACKUP';
     const sync = computeSync(withExtra, { reserved: [], favorites: ['INTEREST1', backup], personalTime: [] }, w, { ...opts, managedFavorites: ['INTEREST1', backup] });
-    expect(sync.favoritesToRemove).toEqual([backup]);
+    expect(sync.staleFavorites).toEqual([backup]);
     expect(sync.favoritesToAdd).not.toContain('INTEREST1');
   });
 
@@ -128,10 +141,61 @@ describe('personal-time entries', () => {
     expect(e!.title.length).toBeLessThanOrEqual(PERSONAL_TIME_LIMITS.title - CONTINUED_SUFFIX.length);
     expect(e!.description.length).toBeLessThanOrEqual(PERSONAL_TIME_LIMITS.description);
     expect(e!.description.startsWith(`${SYNC_MARKER} `)).toBe(true);
-    for (const v of [e!.title, e!.description.slice(SYNC_MARKER.length), e!.location!]) {
+    // The whole of every field, our own marker included: the first marker had square brackets, and the API refused every entry.
+    for (const v of [e!.title, e!.description, e!.location!]) {
       expect(v).not.toMatch(/[{}|^\\`[\]]|\p{Extended_Pictographic}/u);
     }
     expect(e!.location).toBe('Wynn (Lafite)');
+  });
+
+  it('writes out the characters the API cuts off or drops', () => {
+    // Live behaviour: "&" ends the field there, "%" can blank it, "+" comes back as a space.
+    const [e] = personalTimeEntries(at('2026-12-01', '18:00'), at('2026-12-01', '20:00'), {
+      title: 'R&D mixer (AnyCompany + Example Corp)',
+      lines: ['Other options: Q&A night; 50% off drinks.'],
+      location: 'Bar & Grill, The Venetian',
+    }, tz);
+    expect(e!.title).toBe('R and D mixer (AnyCompany plus Example Corp)');
+    expect(e!.description).toBe(`${SYNC_MARKER} Other options: Q and A night; 50 percent off drinks.`);
+    expect(e!.location).toBe('Bar and Grill, The Venetian');
+    for (const v of [e!.title, e!.description, e!.location!]) expect(v).not.toMatch(/[&%+]/);
+  });
+
+  it('never writes a block shorter than the API accepts', () => {
+    const span = (date: string, from: string, toDate: string, to: string) =>
+      personalTimeEntries(at(date, from), at(toDate, to), { title: 'Walk to Wynn' }, tz).map((p) => [p.startDateTime.slice(11, 16), p.endDateTime.slice(11, 16)]);
+    // A 5-minute walk keeps its leave-by time and ends later.
+    expect(span('2026-12-01', '13:35', '2026-12-01', '13:40')).toEqual([['13:35', '13:45']]);
+    // No room before midnight: it starts earlier.
+    expect(span('2026-12-03', '23:50', '2026-12-03', '23:55')).toEqual([['23:45', '23:55']]);
+    // Both halves of a split block.
+    expect(span('2026-12-03', '23:50', '2026-12-04', '00:05')).toEqual([['23:45', '23:55'], ['00:00', '00:10']]);
+    // Long enough already: untouched.
+    expect(span('2026-12-01', '13:35', '2026-12-01', '13:45')).toEqual([['13:35', '13:45']]);
+  });
+
+  it('keeps every synced plan entry long enough, on one date', () => {
+    const entries = desiredPersonalTime(week().week, w, { ...opts, includeMeals: true });
+    expect(entries.length).toBeGreaterThan(0);
+    for (const e of entries) {
+      const mins = (h: string) => Number(h.slice(11, 13)) * 60 + Number(h.slice(14, 16));
+      expect(e.startDateTime.slice(0, 10)).toBe(e.endDateTime.slice(0, 10));
+      expect(mins(e.endDateTime) - mins(e.startDateTime)).toBeGreaterThanOrEqual(PERSONAL_TIME_MIN_MINUTES);
+    }
+  });
+
+  it('still owns entries written with the first marker', () => {
+    expect(isSyncEntry({ description: `${SYNC_MARKER} Leave by 1:35 PM.` })).toBe(true);
+    expect(isSyncEntry({ description: '[auto:Invent] Leave by 1:35 PM.' })).toBe(true);
+    expect(isSyncEntry({ description: 'Dinner with friends' })).toBe(false);
+    expect(isSyncEntry({ description: 'About auto:Invent' })).toBe(false);
+    const { week: plan } = week();
+    const schedule = {
+      reserved: [],
+      favorites: [],
+      personalTime: [{ personalTimeId: 'old', title: 'Walk to Nowhere', description: '[auto:Invent] old', startDateTime: '2026-11-30T12:00:00', endDateTime: '2026-11-30T12:15:00' }],
+    };
+    expect(computeSync(plan, schedule, w, opts).personalTimeToDelete).toEqual(['old']);
   });
 
   it('keeps every synced plan entry within the description limit', () => {

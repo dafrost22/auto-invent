@@ -153,16 +153,16 @@ describe('concierge (Strands agent loop with a scripted model)', () => {
 
   it('adds a second party that starts at the same time and property as another option, and proposes nothing for a repeat', async () => {
     const tz = 'America/Los_Angeles';
-    const first: Commitment = { id: 'h', title: 'AnyCompany after-hours party at the Rooftop Bar', start: zonedToEpoch('2026-11-30', '20:00', tz), end: zonedToEpoch('2026-11-30', '23:00', tz), placeId: 'venetian', kind: 'party' };
+    const first: Commitment = { id: 'h', title: 'AnyCompany after-hours party at the Rooftop Bar', start: zonedToEpoch('2026-11-30', '19:30', tz), end: zonedToEpoch('2026-11-30', '22:30', tz), placeId: 'venetian', kind: 'party' };
     const { concierge, model, world } = await setup(
       [
-        { tool: 'propose_add_commitment', input: { title: 'Example Corp welcome party at Café Lumière', date: '2026-11-30', start: '20:00', end: '22:00', placeId: 'venetian', kind: 'party' } },
-        { tool: 'propose_add_commitment', input: { title: 'AnyCompany after-hours party at the Rooftop Bar', date: '2026-11-30', start: '20:00', end: '23:00', placeId: 'venetian', kind: 'party' } },
+        { tool: 'propose_add_commitment', input: { title: 'Example Corp welcome party at Café Lumière', date: '2026-11-30', start: '19:30', end: '21:30', placeId: 'venetian', kind: 'party' } },
+        { tool: 'propose_add_commitment', input: { title: 'AnyCompany after-hours party at the Rooftop Bar', date: '2026-11-30', start: '19:30', end: '22:30', placeId: 'venetian', kind: 'party' } },
         { text: 'The second party is ready to review as an option.' },
       ],
       { commitments: [first] },
     );
-    const r = await concierge.ask('Also the Example Corp party Monday at 8', { now: zonedToEpoch('2026-11-30', '10:00', world.tz) });
+    const r = await concierge.ask('Also the Example Corp party Monday at 7:30', { now: zonedToEpoch('2026-11-30', '10:00', world.tz) });
     expect(r.proposals).toHaveLength(1);
     expect(r.proposals[0]!.title).toMatch(/Example Corp welcome party.*another option.*AnyCompany/);
     expect(r.proposals[0]!.request!.commitments.map((c) => [c.title.split(' ')[0], !!c.standby])).toEqual([
@@ -178,14 +178,14 @@ describe('concierge (Strands agent loop with a scripted model)', () => {
     const bare: Commitment = { id: 'bare', title: 'Partner dinner', start: zonedToEpoch('2026-12-01', '19:00', tz), end: zonedToEpoch('2026-12-01', '21:00', tz), placeId: 'wynn', kind: 'event' };
     const { concierge, model, world } = await setup(
       [
-        { tool: 'propose_add_commitment', input: { title: 'After-hours party', date: '2026-11-30', start: '20:00', end: '23:00', placeId: 'venetian', room: 'Rooftop Bar', kind: 'party' } },
+        { tool: 'propose_add_commitment', input: { title: 'After-hours party', date: '2026-11-30', start: '19:30', end: '22:30', placeId: 'venetian', room: 'Rooftop Bar', kind: 'party' } },
         { tool: 'get_day_plan', input: { date: '2026-12-01' } },
         { tool: 'propose_event_venue', input: { commitmentId: 'bare', room: 'Steakhouse, Table 12' } },
         { text: 'Both are ready to review.' },
       ],
       { commitments: [bare] },
     );
-    const r = await concierge.ask('Party at the Rooftop Bar in the Venetian Monday 8 to 11. The dinner is at the steakhouse, table 12.', { now: zonedToEpoch('2026-11-30', '10:00', world.tz) });
+    const r = await concierge.ask('Party at the Rooftop Bar in the Venetian Monday 7:30 to 10:30. The dinner is at the steakhouse, table 12.', { now: zonedToEpoch('2026-11-30', '10:00', world.tz) });
     expect(r.proposals[0]!.title).toBe('Add “After-hours party” at Rooftop Bar, The Venetian');
     expect(r.proposals[0]!.request!.commitments.find((c) => c.title === 'After-hours party')).toMatchObject({ placeId: 'venetian', room: 'Rooftop Bar' });
     // The plan the model read said the dinner had no venue yet.
@@ -201,14 +201,14 @@ describe('concierge (Strands agent loop with a scripted model)', () => {
         tool: 'propose_event_options',
         input: {
           options: [
-            { title: 'Vendor evening', date: '2026-11-30', start: '18:30', end: '21:30', placeId: 'venetian' },
-            { title: 'Welcome reception', date: '2026-11-30', start: '18:10', end: '19:00', placeId: 'venetian' },
+            { title: 'Vendor evening', date: '2026-11-30', start: '18:00', end: '21:00', placeId: 'venetian' },
+            { title: 'Welcome reception', date: '2026-11-30', start: '17:45', end: '19:00', placeId: 'venetian' },
           ],
           main: 0,
         },
       },
       { text: 'Ready to review.' },
-    ], { commitments: [{ id: 'c-welcome', title: 'Welcome reception', start: zonedToEpoch('2026-11-30', '18:10', 'America/Los_Angeles'), end: zonedToEpoch('2026-11-30', '19:00', 'America/Los_Angeles'), placeId: 'venetian', kind: 'event' }] });
+    ], { commitments: [{ id: 'c-welcome', title: 'Welcome reception', start: zonedToEpoch('2026-11-30', '17:45', 'America/Los_Angeles'), end: zonedToEpoch('2026-11-30', '19:00', 'America/Los_Angeles'), placeId: 'venetian', kind: 'event' }] });
     const r = await concierge.ask('Add the vendor evening Monday; I also have the welcome reception', { now: zonedToEpoch('2026-11-30', '10:00', world.tz) });
     const commitments = r.proposals[0]!.request!.commitments;
     expect(commitments.filter((c) => c.title === 'Welcome reception')).toHaveLength(1);

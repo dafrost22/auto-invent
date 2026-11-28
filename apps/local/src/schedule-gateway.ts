@@ -1,9 +1,15 @@
-import type { BulkResult, EventsClient, PersonalTimeInput, Schedule } from '@auto-invent/core';
+import { EventsApiError, samePersonalTime, type BulkResult, type EventsClient, type EventsErrorKind, type PersonalTimeInput, type Schedule } from '@auto-invent/core';
 import { EVENT_ID } from './config';
 import type { EventsMcp } from './events-mcp';
 import { MinutePacer } from './pacer';
 
 export type Via = 'mcp' | 'rest';
+
+/**
+ * Refusals that are the API's answer, not a problem with the MCP path: REST would say the same,
+ * and re-sending a write that hit a server error could apply it twice.
+ */
+const FINAL: ReadonlySet<EventsErrorKind> = new Set(['validation', 'notRegistered', 'notFound', 'operationClosed', 'service']);
 
 /**
  * Every schedule read and write goes through the official Events MCP server first, with the
@@ -21,17 +27,33 @@ export class ScheduleGateway {
     private readonly favoritesPace = new MinutePacer(30),
     /** Removals get the same budget, so re-syncing a changed plan never bursts. */
     private readonly unfavoritePace = new MinutePacer(30),
+    private readonly sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
   ) {}
 
-  private async both<T>(op: string, viaMcp: () => Promise<T>, viaRest: () => Promise<T>): Promise<{ value: T; via: Via }> {
+  /**
+   * `done`: errors that mean the work is already done (a removal that finds nothing to remove),
+   * so the call succeeds.
+   */
+  private async both<T>(op: string, viaMcp: () => Promise<T>, viaRest: () => Promise<T>, done?: (err: unknown) => boolean): Promise<{ value: T; via: Via }> {
     try {
       const value = await viaMcp();
       this.record(op, 'mcp');
       return { value, via: 'mcp' };
     } catch (err) {
-      const value = await viaRest();
-      this.record(op, 'rest', (err as Error).message.slice(0, 160));
-      return { value, via: 'rest' };
+      if (err instanceof EventsApiError && FINAL.has(err.kind)) {
+        this.record(op, 'mcp', `refused (${err.status}): ${err.message}`.slice(0, 160));
+        if (done?.(err)) return { value: undefined as T, via: 'mcp' };
+        throw err;
+      }
+      try {
+        const value = await viaRest();
+        this.record(op, 'rest', (err as Error).message.slice(0, 160));
+        return { value, via: 'rest' };
+      } catch (restErr) {
+        if (!done?.(restErr)) throw restErr;
+        this.record(op, 'rest', 'already gone');
+        return { value: undefined as T, via: 'rest' };
+      }
     }
   }
 
@@ -64,6 +86,7 @@ export class ScheduleGateway {
       'DisassociateFavorite',
       async () => void (await this.mcp.call('DisassociateFavorite', { eventId: EVENT_ID, sessionId })),
       () => this.rest.disassociateFavorite(EVENT_ID, sessionId),
+      alreadyGone,
     );
   }
 
@@ -80,13 +103,36 @@ export class ScheduleGateway {
       'DeletePersonalTime',
       async () => void (await this.mcp.call('DeletePersonalTime', { eventId: EVENT_ID, personalTimeId })),
       () => this.rest.deletePersonalTime(EVENT_ID, personalTimeId),
+      alreadyGone,
     );
+  }
+
+  /**
+   * Which of `wanted` aren't on the official schedule. A create returns nothing, not even an id,
+   * and a new entry can take a moment to show up, so this reads a few times before calling one missing.
+   */
+  async missingPersonalTime(wanted: PersonalTimeInput[], tries = 3, waitMs = 1500): Promise<PersonalTimeInput[]> {
+    let missing = wanted;
+    for (let n = 0; n < tries && missing.length; n++) {
+      if (n) await this.sleep(waitMs);
+      const have = [...(await this.getSchedule()).value.personalTime];
+      missing = wanted.filter((w) => {
+        const k = have.findIndex((p) => samePersonalTime(p, w));
+        if (k < 0) return true;
+        have.splice(k, 1); // two blocks that read the same need two entries
+        return false;
+      });
+    }
+    return missing;
   }
 
   status() {
     return { ...this.mcp.status(), counts: { ...this.counts }, recent: this.log.slice(-10).reverse() };
   }
 }
+
+/** A removal that finds nothing to remove (404) is already done. */
+const alreadyGone = (err: unknown) => err instanceof EventsApiError && err.kind === 'notFound';
 
 /** MCP tools may return the REST body (`{ schedule }`) or the object itself. */
 export function normalizeSchedule(x: unknown): Schedule {

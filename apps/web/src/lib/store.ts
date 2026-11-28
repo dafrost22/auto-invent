@@ -1,7 +1,6 @@
 import { create } from 'zustand';
 import {
   PlanContext,
-  activeCommitments,
   addOption,
   commitmentRef,
   dedupeCommitments,
@@ -49,6 +48,8 @@ import {
 import { ApiError, detectBackend, type Backend, type Persona, type Status, type SyncChoice } from './backend';
 import { previewExpired } from './preview';
 import { liveReserved } from './reserved';
+import { officialChanges } from './official';
+import { addedReport, removedReport, syncReport } from './sync-report';
 import { DATA_VERSION, makeWorld, type LogisticsOverrides } from './world';
 
 export type View = 'setup' | 'now' | 'day' | 'week' | 'map' | 'settings';
@@ -71,6 +72,9 @@ export type ChatMessage = {
   reservations?: string[];
   at: number;
 };
+
+/** The action on the toast that offers the favorites review. */
+const REVIEW_FAVORITES = 'Review';
 
 export type Toast = { id: number; text: string; tone: 'info' | 'ok' | 'warn' | 'error'; action?: { label: string; run: () => void } };
 
@@ -126,6 +130,11 @@ type State = Persisted & {
   confirmReserve: string | null;
   /** The confirmed reservation request is in flight. */
   reserving: boolean;
+  /** Favorites auto:Invent added whose sessions have left the plan, as of the last write. Never removed without the attendee choosing each one. */
+  staleFavorites: string[];
+  /** The review dialog for them is open. */
+  reviewingFavorites: boolean;
+  removingFavorites: boolean;
 };
 
 type Actions = {
@@ -134,6 +143,10 @@ type Actions = {
   setDay(d: string): void;
   select(id: string | null): void;
   toast(text: string, tone?: Toast['tone'], action?: Toast['action']): void;
+  /** Opens or closes the review of favorites that have left the plan. */
+  reviewFavorites(open: boolean): void;
+  /** Removes the favorites the attendee chose in that review. */
+  removeFavorites(ids: string[]): Promise<void>;
   dismissToast(id: number): void;
   setProfile(p: Profile): void;
   profileFromText(text: string): Promise<void>;
@@ -235,27 +248,50 @@ export const useStore = create<Store>((set, get) => {
     ].filter(Boolean);
     if (parts.length) set({ pending: { ...p, detail: [p.detail, ...parts].filter(Boolean).join(' ') } });
   };
-  /** A commitment as the official schedule should show it. */
-  const official = (c: Commitment) => ({ title: c.title, start: c.start, end: c.end, placeId: c.placeId, ...(c.room ? { room: c.room } : {}) });
-  const putOnOfficial = (c: Commitment) =>
-    get()
-      .backend?.addCommitment(official(c))
-      .then((r) => get().toast(r.simulated ? `Demo: added “${c.title}” to your practice re:Invent schedule` : `Added “${c.title}” to your re:Invent schedule (${r.via === 'mcp' ? 'via the Events MCP server' : 'via the REST API'})`, 'ok'))
-      .catch((err: Error) => get().toast(`Couldn’t add “${c.title}” to your re:Invent schedule: ${err.message}`, 'warn'));
+  /** A commitment as the official schedule should show it: the pick as itself, one held beside it as an option. */
+  const official = (c: Commitment) => ({ title: c.title, start: c.start, end: c.end, placeId: c.placeId, ...(c.room ? { room: c.room } : {}), ...(c.standby ? { option: true } : {}) });
+  // One write to the official schedule at a time, in the order they were asked for: two at once
+  // can each read the schedule before the other has changed it.
+  let officialTurn: Promise<unknown> = Promise.resolve();
+  const inTurn = <T>(run: () => Promise<T>): Promise<T> => {
+    const next = officialTurn.then(run, run);
+    officialTurn = next.catch(() => undefined);
+    return next;
+  };
+  /** `quiet`: say nothing when it simply worked (an option written beside the pick); a problem is always said. */
+  const putOnOfficial = (c: Commitment, quiet = false) =>
+    inTurn(async () => {
+      const backend = get().backend;
+      if (!backend) return;
+      try {
+        const said = addedReport(c.title, await backend.addCommitment(official(c)));
+        if (!quiet || said.tone !== 'ok') get().toast(said.text, said.tone);
+      } catch (err) {
+        get().toast(`Couldn’t add “${c.title}” to your re:Invent schedule: ${(err as Error).message}`, 'warn');
+      }
+    });
+  /** How many entries came off. */
   const takeOffOfficial = (c: Commitment, quiet = false) =>
-    get()
-      .backend?.removeCommitment(official(c))
-      .then((r) => {
+    inTurn(async () => {
+      const backend = get().backend;
+      if (!backend) return 0;
+      try {
+        const r = await backend.removeCommitment(official(c));
         if (r.removed && !quiet) get().toast(r.simulated ? `Demo: took “${c.title}” off your practice re:Invent schedule` : `Took “${c.title}” off your re:Invent schedule`, 'ok');
         return r.removed;
-      })
-      .catch((err: Error) => {
-        get().toast(`Couldn’t take “${c.title}” off your re:Invent schedule: ${err.message}`, 'warn');
+      } catch (err) {
+        get().toast(`Couldn’t take “${c.title}” off your re:Invent schedule: ${(err as Error).message}`, 'warn');
         return 0;
-      });
+      }
+    });
   /** An entry that says something out of date (a venue filled in, a time moved) is replaced, if it was there at all. */
   const refreshOfficial = async (old: Commitment, next: Commitment) => {
-    if (await takeOffOfficial(old, true)) await putOnOfficial(next);
+    if (await takeOffOfficial(old, true)) await putOnOfficial(next, !!next.standby);
+  };
+  /** A pick that became an option, or an option that became the pick: the old entry comes off and the new one goes on. */
+  const relabelOfficial = async (was: Commitment, next: Commitment) => {
+    await takeOffOfficial(was, true);
+    await putOnOfficial(next, !!next.standby);
   };
 
   const persist = () => {
@@ -315,6 +351,9 @@ export const useStore = create<Store>((set, get) => {
     slots: null,
     noticeCollapsed: false,
     confirmReserve: null,
+    staleFavorites: [],
+    reviewingFavorites: false,
+    removingFavorites: false,
     reserving: false,
     profile: null,
     request: null,
@@ -599,7 +638,7 @@ export const useStore = create<Store>((set, get) => {
       // The plan itself doesn't move: the same commitment, at the same place and time.
       set({ request: { ...r, commitments: patch(r.commitments) }, week: week ? { ...week, request: { ...week.request, commitments: patch(week.request.commitments) } } : week });
       persist();
-      if (!was.standby) void refreshOfficial(was, next);
+      void refreshOfficial(was, next);
     },
 
     dropCommitment(id) {
@@ -658,21 +697,15 @@ export const useStore = create<Store>((set, get) => {
       if (!p) return;
       const profile = p.profile ?? get().profile;
       const request = p.request ?? get().request;
-      // Keep the official schedule in step with the commitments the plan routes to: a new pick
-      // goes on, one switched away from or removed comes off (only entries auto:Invent wrote).
-      const before = activeCommitments(get().request?.commitments ?? []);
-      const after = activeCommitments(request?.commitments ?? []);
-      const added = after.filter((c) => !before.some((b) => b.id === c.id));
-      const removed = before.filter((c) => !after.some((a) => a.id === c.id));
-      const says = (c: Commitment) => [c.title, c.start, c.end, c.placeId, c.room ?? ''].join('|');
-      const changed = after.flatMap((c) => {
-        const was = before.find((b) => b.id === c.id);
-        return was && says(was) !== says(c) ? [[was, c] as const] : [];
-      });
+      // Keep the official schedule in step with what the attendee holds: the pick for a slot goes
+      // on as itself and the options beside it as options, a switch re-labels both, and anything
+      // removed comes off (only entries auto:Invent wrote).
+      const { added, removed, switched, changed } = officialChanges(get().request?.commitments ?? [], request?.commitments ?? []);
       // Stamped when applied: suggestions made against the plan before this are now out of date.
       set({ week: { ...p.week, generatedAt: Date.now() }, pending: null, profile, request, scores: rescore(profile, request, get().hints) });
       for (const c of removed) void takeOffOfficial(c);
-      for (const c of added) void putOnOfficial(c);
+      for (const c of added) void putOnOfficial(c, !!c.standby);
+      for (const [was, c] of switched) void relabelOfficial(was, c);
       for (const [was, c] of changed) void refreshOfficial(was, c);
       persist();
       watchPlanB(p.week);
@@ -737,18 +770,40 @@ export const useStore = create<Store>((set, get) => {
       }
     },
 
+    reviewFavorites(open) {
+      if (get().removingFavorites) return;
+      // The toast that offered the review has done its job; left up, it would sit on top of the dialog.
+      set({ reviewingFavorites: open, ...(open ? { toasts: get().toasts.filter((t) => t.action?.label !== REVIEW_FAVORITES) } : {}) });
+    },
+
+    // Only the review dialog calls this, with the sessions the attendee chose one by one.
+    async removeFavorites(ids) {
+      const { backend, removingFavorites } = get();
+      if (!backend || !ids.length || removingFavorites) return;
+      set({ removingFavorites: true });
+      try {
+        const r = await backend.removeFavorites(ids, { confirmed: true });
+        const said = removedReport(r);
+        get().toast(said.text, said.tone);
+        set({ staleFavorites: get().staleFavorites.filter((id) => !r.removed.includes(id)), schedule: await backend.schedule().catch(() => get().schedule) });
+      } catch (err) {
+        get().toast((err as Error).message, 'error');
+      } finally {
+        set({ removingFavorites: false, reviewingFavorites: false });
+      }
+    },
+
     async sync(options) {
       const { backend, week } = get();
       if (!backend || !week) return;
       set({ busy: 'Writing your plan to your re:Invent schedule…' });
       try {
         const r = await backend.sync(week, options);
-        const n = r.plan.favoritesToAdd.length;
-        const pt = r.plan.personalTimeToCreate.length;
-        get().toast(
-          `${r.simulated ? 'Demo: added' : 'Added'} ${n} favorite${n === 1 ? '' : 's'} and ${pt} travel and commitment block${pt === 1 ? '' : 's'}${r.failures.length ? `; ${r.failures.length} failed` : ''}.`,
-          r.failures.length ? 'warn' : 'ok',
-        );
+        const said = syncReport(r);
+        const stale = r.plan.staleFavorites;
+        set({ staleFavorites: stale });
+        // Writing only adds. Favorites that have left the plan are handed back for review, never removed here.
+        get().toast(said.text, said.tone, stale.length ? { label: REVIEW_FAVORITES, run: () => get().reviewFavorites(true) } : undefined);
         set({ schedule: await backend.schedule().catch(() => get().schedule) });
       } catch (err) {
         get().toast((err as Error).message, 'error');

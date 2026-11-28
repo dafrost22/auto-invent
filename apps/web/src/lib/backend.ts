@@ -26,9 +26,17 @@ export type Persona = {
 
 export type SyncResult = {
   simulated: boolean;
-  plan: { favoritesToAdd: string[]; favoritesToRemove: string[]; personalTimeToCreate: unknown[]; personalTimeToDelete: string[]; unchanged: number };
-  failures: Array<{ op: string; id: string; code: string }>;
+  /** `staleFavorites`: favorites auto:Invent added whose sessions have left the plan. A sync never removes them. */
+  plan: { favoritesToAdd: string[]; staleFavorites: string[]; personalTimeToCreate: unknown[]; personalTimeToDelete: string[]; unchanged: number };
+  failures: Array<{ op: string; id: string; code: string; message?: string }>;
+  /** Blocks the schedule accepted that couldn't be seen on it when read back. */
+  unconfirmed?: string[];
 };
+
+export type RemovedFavorites = { simulated: boolean; removed: string[]; failures: Array<{ id: string; code: string; message?: string }> };
+
+/** `confirmed` is false when the entry was accepted but couldn't be seen on the schedule when read back. */
+export type AddedCommitment = { simulated: boolean; via: string; confirmed?: boolean };
 
 export type ServerEvent =
   | { type: 'seat-open'; sessionId: string; seat: string; at: number }
@@ -38,16 +46,19 @@ export type ServerEvent =
 
 export type Approval = { id: string; tool: string; summary: string };
 
-/** A commitment as it's written to the official schedule: the venue or room goes into the entry's location. */
-export type OfficialCommitment = { title: string; start: number; end: number; placeId: string; room?: string };
+/**
+ * A commitment as it's written to the official schedule: the venue or room goes into the entry's
+ * location. `option` is one held beside the pick for that time, written marked as an option.
+ */
+export type OfficialCommitment = { title: string; start: number; end: number; placeId: string; room?: string; option?: boolean };
 
-/** What a sync writes. `personalTime: false` is a favorites-only sync that leaves personal time alone. */
-export type SyncChoice = { includeTravel: boolean; includeCommitments: boolean; includeMeals: boolean; includeBackups?: boolean; personalTime?: boolean };
+/** What a sync writes. `personalTime: false` is a favorites-only sync that leaves personal time alone; `favorites: false` leaves favorites alone. */
+export type SyncChoice = { includeTravel: boolean; includeCommitments: boolean; includeMeals: boolean; includeBackups?: boolean; personalTime?: boolean; favorites?: boolean };
 
 /**
- * Proof that the attendee confirmed a reservation change in the dialog. Reserving or cancelling
- * a seat is never one stray click: the type makes every caller pass it, and the local app
- * refuses the request without it.
+ * Proof that the attendee confirmed a reservation change, or a favorite's removal, in its dialog.
+ * Reserving or cancelling a seat, or taking a session off their favorites, is never one stray
+ * click: the type makes every caller pass it, and the local app refuses the request without it.
  */
 export type Confirmed = { confirmed: true };
 
@@ -87,7 +98,7 @@ export interface Backend {
   approve(decisions: Record<string, boolean>): Promise<AgentReply>;
   /** Makes the concierge forget the conversation (not what it remembers about the attendee). */
   clearChat(): Promise<void>;
-  addCommitment(c: OfficialCommitment): Promise<{ simulated: boolean; via: string }>;
+  addCommitment(c: OfficialCommitment): Promise<AddedCommitment>;
   /** Takes a commitment auto:Invent wrote back off the official schedule. */
   removeCommitment(c: OfficialCommitment): Promise<{ simulated: boolean; via: string; removed: number }>;
   mcpStatus(): Promise<McpStatus>;
@@ -95,6 +106,8 @@ export interface Backend {
   remember(topic: string, fact: string): Promise<void>;
   forget(key: string | null): Promise<void>;
   sync(week: WeekPlan, options: SyncChoice): Promise<SyncResult>;
+  /** Takes favorites auto:Invent added off the official schedule. Only the review dialog may call it (see Confirmed): a sync never removes one. */
+  removeFavorites(sessionIds: string[], confirm: Confirmed): Promise<RemovedFavorites>;
   /** Changes a reservation. Only the confirmation dialog may call these (see Confirmed). */
   reserve(sessionId: string, confirm: Confirmed): Promise<{ simulated: boolean; result: BulkResult }>;
   cancel(sessionId: string, confirm: Confirmed): Promise<void>;
@@ -130,7 +143,7 @@ class HttpBackend implements Backend {
   ask = (message: string, at: { now: number; here?: string; day?: string }) => http<AgentReply>('POST', '/api/agent', { message, ...at });
   approve = (decisions: Record<string, boolean>) => http<AgentReply>('POST', '/api/agent/approve', { decisions });
   clearChat = async () => void (await http('POST', '/api/agent/reset'));
-  addCommitment = (c: OfficialCommitment) => http<{ simulated: boolean; via: string }>('POST', '/api/schedule/commitment', c);
+  addCommitment = (c: OfficialCommitment) => http<AddedCommitment>('POST', '/api/schedule/commitment', c);
   removeCommitment = (c: OfficialCommitment) =>
     http<{ simulated: boolean; via: string; removed: number }>('POST', '/api/schedule/commitment/remove', c);
   mcpStatus = () => http<McpStatus>('GET', '/api/mcp/status');
@@ -138,6 +151,7 @@ class HttpBackend implements Backend {
   remember = async (topic: string, fact: string) => void (await http('POST', '/api/memory', { topic, fact }).catch(() => undefined));
   forget = async (key: string | null) => void (await http('DELETE', key ? `/api/memory/${encodeURIComponent(key)}` : '/api/memory'));
   sync = (week: WeekPlan, options: Parameters<Backend['sync']>[1]) => http<SyncResult>('POST', '/api/sync', { week, options });
+  removeFavorites = (sessionIds: string[], confirm: Confirmed) => http<RemovedFavorites>('POST', '/api/favorites/remove', { sessionIds, ...confirm });
   reserve = (sessionId: string, confirm: Confirmed) => http<{ simulated: boolean; result: BulkResult }>('POST', '/api/reserve', { sessionId, ...confirm });
   cancel = async (sessionId: string, confirm: Confirmed) => void (await http('POST', '/api/cancel', { sessionId, ...confirm }));
   watch = async (sessionIds: string[]) => void (await http('POST', '/api/watch', { sessionIds }));
@@ -240,7 +254,13 @@ class StaticDemoBackend implements Backend {
     await this.saveState({ memory: items });
   }
   async sync(): Promise<SyncResult> {
-    return { simulated: true, plan: { favoritesToAdd: [], favoritesToRemove: [], personalTimeToCreate: [], personalTimeToDelete: [], unchanged: 0 }, failures: [] };
+    return { simulated: true, plan: { favoritesToAdd: [], staleFavorites: [], personalTimeToCreate: [], personalTimeToDelete: [], unchanged: 0 }, failures: [] };
+  }
+  async removeFavorites(sessionIds: string[], _confirm: Confirmed): Promise<RemovedFavorites> {
+    const st = await this.loadState();
+    const sch = (st.demoSchedule as Schedule | undefined) ?? { reserved: [], favorites: [], personalTime: [] };
+    await this.saveState({ demoSchedule: { ...sch, favorites: sch.favorites.filter((x) => !sessionIds.includes(x)) } });
+    return { simulated: true, removed: sessionIds, failures: [] };
   }
   async reserve(sessionId: string, _confirm: Confirmed) {
     const st = await this.loadState();

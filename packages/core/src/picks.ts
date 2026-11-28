@@ -4,7 +4,7 @@ import type { Commitment, PlanRequest, WeekPlan } from './plan-types';
 
 /**
  * Choosing between fixed items that clash. A week has things that can't both happen: a reserved
- * session and an awards ceremony, a must-see and a customer meeting, three receptions on one
+ * session and a partner briefing, a must-see and a customer meeting, three receptions on one
  * evening. The attendee keeps all of them and picks one: the plan (and its travel) routes to
  * the pick, and the rest wait beside it, one switch away.
  *
@@ -103,7 +103,7 @@ const activate = (c: Commitment): Commitment => {
 };
 
 /**
- * Brings back anything set aside that no longer clashes with a pick: when a ceremony is removed,
+ * Brings back anything set aside that no longer clashes with a pick: when a briefing is removed,
  * the reserved session that gave way to it is planned again. Options the attendee grouped on
  * purpose stay as they are.
  */

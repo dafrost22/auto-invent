@@ -1,11 +1,24 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
+import { eventsApiError } from '@auto-invent/core';
 import { EVENTS_MCP_URL } from './config';
 
 type ToolInfo = { name: string; description?: string; inputSchema?: { properties?: Record<string, unknown>; required?: string[] } };
 
 export class McpSchemaMismatch extends Error {}
+
+/**
+ * An API refusal inside an MCP result. The live server answers a refused call with an ordinary
+ * result, `{ "message": "...", "httpStatus": 400 }` and `isError` false, so a refused write
+ * looks exactly like a successful one unless the body is read.
+ */
+export function mcpRefusal(result: unknown): { status: number; message: string } | null {
+  if (!result || typeof result !== 'object') return null;
+  const { httpStatus, message } = result as { httpStatus?: unknown; message?: unknown };
+  if (typeof httpStatus !== 'number' || httpStatus < 400) return null;
+  return { status: httpStatus, message: typeof message === 'string' && message ? message : `The Events API answered ${httpStatus}` };
+}
 
 /**
  * The live Events MCP server namespaces its tools ("AWSEventsPublicApi-Mcp-prod___GetSchedule").
@@ -87,14 +100,11 @@ export class EventsMcp {
       const text = (r.content as Array<{ type: string; text?: string }>).map((x) => x.text ?? '').join(' ');
       throw new Error(`MCP ${name} failed: ${text.slice(0, 300)}`);
     }
-    if (r.structuredContent) return r.structuredContent as T;
-    const text = (r.content as Array<{ type: string; text?: string }>).find((x) => x.type === 'text')?.text;
-    if (!text) return undefined as T;
-    try {
-      return JSON.parse(text) as T;
-    } catch {
-      return text as T;
-    }
+    const out = resultOf(r as { structuredContent?: unknown; content?: unknown });
+    const refused = mcpRefusal(out);
+    // The same typed error the REST client throws, so callers handle a refusal one way.
+    if (refused) throw eventsApiError(refused.status, refused.message);
+    return out as T;
   }
 
   status() {
@@ -110,5 +120,16 @@ export class EventsMcp {
     await this.client?.close().catch(() => undefined);
     this.client = null;
     this.tokenUsed = null;
+  }
+}
+
+function resultOf(r: { structuredContent?: unknown; content?: unknown }): unknown {
+  if (r.structuredContent) return r.structuredContent;
+  const text = ((r.content ?? []) as Array<{ type: string; text?: string }>).find((x) => x.type === 'text')?.text;
+  if (!text) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
   }
 }

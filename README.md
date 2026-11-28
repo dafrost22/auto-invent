@@ -86,7 +86,7 @@ The app listens only on `127.0.0.1`, and on one of the Builder ID sign-in ports 
 
 **Live the week**
 - **Now / Next** shows a departure-board view with the leave-by countdown, and a Plan B for the next slot.
-- **Keep everything, pick one.** When things clash, you keep them all and choose which one the plan (and its travel) routes to. That covers several receptions you signed up for on one evening, and a reserved session that overlaps a meeting or a ceremony. The others sit under your pick in the Day view, one Switch away (also on the Now board). Switching never cancels a seat or removes anything, and your official schedule follows the pick.
+- **Keep everything, pick one.** When things clash, you keep them all and choose which one the plan (and its travel) routes to. That covers several receptions you signed up for on one evening, and a reserved session that overlaps a meeting or another event. The others sit under your pick in the Day view, one Switch away (also on the Now board). Switching never cancels a seat or removes anything. On your official schedule the pick is written under its own name and the other events you hold beside it are marked "Option:", so all of them show in the re:Invent app; a switch re-labels them.
 - **Events have a venue, not just a property.** "The Venetian" isn't enough to find a party, so an event carries the venue or room inside its property ("Rooftop Bar", "Room 4201"). Say it when you add the event ("add party at the Rooftop Bar at the Venetian 8pm Mon"), or tap **Where in The Venetian?** on any event that doesn't have one. It shows on the Day, Week and Now views, and goes into the location on your official schedule and in the calendar export.
 - **A change to one day stays on that day.** Adding, removing or switching an event re-plans only its own day, and that day keeps the sessions it had wherever they still fit.
 - **Commands** you can type:
@@ -113,7 +113,7 @@ The app listens only on `127.0.0.1`, and on one of the Builder ID sign-in ports 
 - **Local memory.** It remembers what matters about you on your computer: preferences you mention, people you want to meet, sessions you attended or skipped, changes you made. It uses the Strands memory manager with a file-based store, as plain markdown in `~/.auto-invent/strands/`. Settings → "What auto:Invent remembers" shows every entry and lets you forget any of them. Your conversation also persists across restarts.
 
 **Share and wrap up**
-- **Sync to your official schedule.** Sessions become favorites; travel, meetings and meals become personal time. Only entries auto:Invent created are ever changed.
+- **Sync to your official schedule.** Sessions become favorites; travel, meetings and meals become personal time. Only entries auto:Invent created are ever changed, and writing never removes a favorite: you're asked about each one.
 - **Calendar export.** `.ics` export for your normal calendar.
 - **Plan files for teams.** Split sessions between colleagues without doubling up, and find times you're both free and nearby. Plan files contain only ids, times and places.
 - **Check-offs and notes.** Mark sessions attended, keep notes, get a recap post draft and a shareable "my week" card.
@@ -128,7 +128,7 @@ The app listens only on `127.0.0.1`, and on one of the Builder ID sign-in ports 
 | `GetSession` | Seat watcher: `seatAvailability` on watched sessions, within quota |
 | `GetSchedule` | Your reservations become locked items; favorites and personal time are read for sync (through the MCP server first) |
 | `AssociateFavorites`, `DisassociateFavorite` | Sync: planned sessions become favorites; ones auto:Invent added and you later dropped are removed (MCP first) |
-| `CreatePersonalTime`, `DeletePersonalTime` | Sync: travel legs with leave-by times, meetings and meals; commitments are written the moment you apply them, and switching an evening option swaps its entry (MCP first) |
+| `CreatePersonalTime`, `DeletePersonalTime` | Sync: travel legs with leave-by times, meetings and meals; commitments are written the moment you apply them, the events you hold beside a pick are written marked "Option:", and switching re-labels both entries (MCP first) |
 | `ReserveSessions`, `CancelReservation` | Reserve and cancel, only after you confirm in a dialog; the local app refuses unconfirmed requests. Per-session results are shown. |
 | MCP server (`https://api.awsevents.com/mcp`) | **The main path for your schedule.** Every schedule read and write goes through the MCP tools with your Builder ID token, and falls back to REST per operation only if a call can't go through (for example, if a tool's schema doesn't match). The Strands concierge uses the same server: it reads freely, and each write (favorites, personal time) pauses for your approval. Settings shows which operations went through which surface. |
 

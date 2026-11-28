@@ -58,10 +58,10 @@ describe('options for one evening', () => {
   });
 
   it('reuses an event already on the plan when making options, instead of copying it', () => {
-    const reception = ev('R', '18:10', '19:00', 'venetian');
+    const reception = ev('R', '17:45', '19:00', 'venetian');
     const list = [reception, ev('M', '09:00', '10:00', 'wynn', 'meeting')];
-    const restated = { ...ev('NEW1', '18:10', '19:00', 'venetian'), title: 'event r' };
-    const merged = mergeOptions(list, [{ ...ev('V', '18:30', '21:30', 'venetian'), title: 'An evening with AnyCompany' }, restated], 0);
+    const restated = { ...ev('NEW1', '17:45', '19:00', 'venetian'), title: 'event r' };
+    const merged = mergeOptions(list, [{ ...ev('V', '18:00', '21:00', 'venetian'), title: 'An evening with AnyCompany' }, restated], 0);
     expect(merged.map((c) => c.id).sort()).toEqual(['M', 'R', 'V']);
     expect(activeCommitments(merged).map((c) => c.id).sort()).toEqual(['M', 'V']);
     expect(planned(merged)).toEqual(['Event M', 'An evening with AnyCompany']);
@@ -76,16 +76,16 @@ describe('options for one evening', () => {
   });
 
   it('recognises an event restated with the same name, or a shortened one at the same place', () => {
-    const list = [{ ...ev('A', '18:10', '19:00', 'venetian'), title: 'Welcome reception in the Expo' }];
-    expect(sameCommitment(list, { title: 'WELCOME  reception in the expo', start: at('18:30'), placeId: 'wynn' })?.id).toBe('A');
-    expect(sameCommitment(list, { title: 'Welcome reception', start: at('18:10'), placeId: 'venetian' })?.id).toBe('A');
-    expect(sameCommitment(list, { title: 'Welcome reception', start: at('18:10'), placeId: 'wynn' })).toBeNull();
+    const list = [{ ...ev('A', '17:45', '19:00', 'venetian'), title: 'Welcome reception in the Expo' }];
+    expect(sameCommitment(list, { title: 'WELCOME  reception in the expo', start: at('18:15'), placeId: 'wynn' })?.id).toBe('A');
+    expect(sameCommitment(list, { title: 'Welcome reception', start: at('17:45'), placeId: 'venetian' })?.id).toBe('A');
+    expect(sameCommitment(list, { title: 'Welcome reception', start: at('17:45'), placeId: 'wynn' })).toBeNull();
     expect(sameCommitment(list, { title: 'Welcome reception', start: at('21:00'), placeId: 'venetian' })).toBeNull();
   });
 
   it('keeps two different parties that start together at the same property as two parties', () => {
-    const first: Commitment = { ...ev('H', '20:00', '23:00', 'venetian', 'party'), title: 'AnyCompany after-hours party at the Rooftop Bar' };
-    const second: Commitment = { ...ev('R', '20:00', '22:00', 'venetian', 'party'), title: 'Example Corp welcome party at Café Lumière' };
+    const first: Commitment = { ...ev('H', '19:30', '22:30', 'venetian', 'party'), title: 'AnyCompany after-hours party at the Rooftop Bar' };
+    const second: Commitment = { ...ev('R', '19:30', '21:30', 'venetian', 'party'), title: 'Example Corp welcome party at Café Lumière' };
     expect(sameCommitment([first], second)).toBeNull();
     const added = insertCommitment([first], second);
     expect(added.optionOf?.id).toBe('H');
@@ -98,7 +98,7 @@ describe('options for one evening', () => {
   });
 
   it('puts the venue in the location, on the official schedule and in the calendar export', () => {
-    const party = { ...ev('H', '20:00', '23:00', 'venetian', 'party'), title: 'After-hours party', room: 'Rooftop Bar' };
+    const party = { ...ev('H', '19:30', '22:30', 'venetian', 'party'), title: 'After-hours party', room: 'Rooftop Bar' };
     const week = plan([party]);
     const opts = { includeTravel: false, includeCommitments: true, includeMeals: false, managedFavorites: [] };
     const [entry] = desiredPersonalTime(week, w, opts);
@@ -117,10 +117,39 @@ describe('options for one evening', () => {
     expect('room' in withRoom({ ...ev('A', '18:00', '20:00', 'wynn'), room: 'X' }, '  ')).toBe(false);
   });
 
-  it('lists the other options on the synced personal time', () => {
+  const events = { includeTravel: false, includeCommitments: true, includeMeals: false, managedFavorites: [] };
+
+  it('writes each option beside the pick, marked as an option', () => {
+    const list = optionSet([ev('A', '18:00', '20:00', 'wynn'), { ...ev('B', '18:30', '21:00', 'venetian'), room: 'Rooftop Bar' }]);
+    const entries = desiredPersonalTime(plan(list), w, events);
+    expect(entries.map((e) => e.title)).toEqual(['Event A', 'Option: Event B']);
+    expect(entries[0]!.description).toMatch(/Other options: Event B \(6:30pm, Rooftop Bar, The Venetian\)/);
+    expect(entries[1]).toMatchObject({ startDateTime: '2026-12-01T18:30:00', endDateTime: '2026-12-01T21:00:00', location: 'Rooftop Bar, The Venetian' });
+    expect(entries[1]!.description).toBe('(auto:Invent) One of your options for this time. Your plan goes to Event A. Switch in auto:Invent.');
+    // Travel is only for the pick, and events left out of a write leave their options out too.
+    const withTravel = desiredPersonalTime(plan(list), w, { ...events, includeTravel: true });
+    expect(withTravel.filter((e) => /The Venetian$/.test(e.title))).toEqual([]);
+    expect(desiredPersonalTime(plan(list), w, { ...events, includeCommitments: false })).toEqual([]);
+  });
+
+  it('writes something set aside for a clash as an option too, and nothing for a day that isn’t planned', () => {
+    const aside = { ...ev('M', '13:00', '13:30', 'wynn', 'meeting'), standby: true };
+    const entries = desiredPersonalTime(plan([ev('A', '18:00', '20:00', 'wynn'), aside]), w, events);
+    expect(entries.map((e) => e.title)).toEqual(['Event A', 'Option: Event M']);
+    expect(entries[1]!.description).toBe('(auto:Invent) Set aside for something else you hold at this time. Switch in auto:Invent.');
+    const otherDay = { ...aside, start: zonedToEpoch('2026-12-03', '13:00', w.tz), end: zonedToEpoch('2026-12-03', '13:30', w.tz) };
+    expect(desiredPersonalTime(plan([ev('A', '18:00', '20:00', 'wynn'), otherDay]), w, events).map((e) => e.title)).toEqual(['Event A']);
+  });
+
+  it('after a switch, a write re-labels both entries and leaves everything else alone', () => {
     const list = optionSet([ev('A', '18:00', '20:00', 'wynn'), ev('B', '18:30', '21:00', 'venetian')]);
-    const entries = desiredPersonalTime(plan(list), w, { includeTravel: false, includeCommitments: true, includeMeals: false, managedFavorites: [] });
-    expect(entries.map((e) => e.title)).toEqual(['Event A']);
-    expect(entries[0]!.description).toMatch(/Other options: Event B \(6:30pm, The Venetian\)/);
+    const onSchedule = desiredPersonalTime(plan(list), w, events).map((e, n) => ({ ...e, personalTimeId: `pt-${n}` }));
+    const mine = { personalTimeId: 'mine', title: 'Option: Event A', description: 'my own note', startDateTime: '2026-12-01T18:00:00', endDateTime: '2026-12-01T20:00:00' };
+    const schedule = { reserved: [], favorites: [], personalTime: [...onSchedule, mine] };
+    expect(computeSync(plan(list), schedule, w, events)).toMatchObject({ personalTimeToCreate: [], personalTimeToDelete: [], unchanged: 2 });
+    const switched = computeSync(plan(chooseOption(list, 'B')), schedule, w, events);
+    expect(switched.personalTimeToCreate.map((e) => e.title).sort()).toEqual(['Event B', 'Option: Event A']);
+    // Only its own two entries come off; the attendee's own entry with the same name stays.
+    expect(switched.personalTimeToDelete.sort()).toEqual(['pt-0', 'pt-1']);
   });
 });

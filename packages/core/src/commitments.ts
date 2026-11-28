@@ -4,7 +4,8 @@ import type { Commitment } from './plan-types';
  * Options for one slot. An attendee is often signed up for several evening events at once
  * (receptions, parties, dinners). They share a `group`: one is the main pick the plan routes
  * to, and the others wait on the side (`standby`), one switch away. Only the main pick is
- * planned, synced and exported; nothing about the options is lost when switching.
+ * planned and travelled to; on the official schedule the others are written beside it, marked
+ * as options. Nothing about the options is lost when switching.
  */
 
 /** Kinds that become options for each other when they overlap. Meetings and flights stay fixed: a clash there is a real conflict. */

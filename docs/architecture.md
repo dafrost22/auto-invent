@@ -85,4 +85,5 @@ Trips that share a street are kept apart the way traffic is: each is drawn a few
 - The local app binds to `127.0.0.1` and rejects requests whose `Host` isn't its own loopback address, which blocks DNS rebinding.
 - Requests that change state also need a custom header and a same-origin `Origin`, so other websites can't trigger them.
 - Tokens are stored `0600` in `~/.auto-invent/`. The refresh token is revoked on sign-out.
-- Sync only edits personal-time entries tagged `[auto:Invent]` and favorites auto:Invent added.
+- Writing a plan only adds favorites. Removing one needs the attendee's confirmation for that session, and only a favorite auto:Invent added can be removed.
+- Sync only edits personal-time entries tagged `(auto:Invent)`.

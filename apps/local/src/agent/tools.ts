@@ -238,7 +238,7 @@ export function plannerTools(turn: () => TurnContext) {
     tool({
       name: 'api_time',
       description:
-        'Converts a local Las Vegas date and time to the exact value the re:Invent Events API expects for personal time (Las Vegas wall-clock time, "YYYY-MM-DDTHH:MM:SS", no suffix, on a 5-minute boundary). Use it for the Events MCP ___CreatePersonalTime start and end. A block cannot cross midnight: end it at 23:55 and add a second block from 00:00.',
+        'Converts a local Las Vegas date and time to the exact value the re:Invent Events API expects for personal time (Las Vegas wall-clock time, "YYYY-MM-DDTHH:MM:SS", no suffix, on a 5-minute boundary). Use it for the Events MCP ___CreatePersonalTime start and end. A block must last at least 10 minutes and cannot cross midnight: end it at 23:55 and add a second block from 00:00.',
       inputSchema: z.object({ date: z.enum(DAYS), time: z.string().describe('HH:MM local'), round: z.enum(['down', 'up']).default('down') }),
       callback: ({ date, time: hhmm, round }) => toPersonalTimeString(roundTo5(zonedToEpoch(date, hhmm, t().world.tz), round === 'up' ? 'ceil' : 'floor'), t().world.tz),
     }),

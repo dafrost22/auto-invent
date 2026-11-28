@@ -52,7 +52,7 @@ export function ReservationDay() {
           <button
             className="btn primary"
             disabled={!!s.busy}
-            title="Your re:Invent favorites become exactly your planned sessions (plus any you chose to keep), so the official app shows what to reserve."
+            title="Adds your planned sessions to your re:Invent favorites, so the official app shows what to reserve. It never removes a favorite."
             onClick={() => void s.sync({ includeTravel: false, includeCommitments: false, includeMeals: false, includeBackups: false, personalTime: false })}
           >
             Favorite my plan in re:Invent

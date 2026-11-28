@@ -25,7 +25,7 @@ const SOURCE_LABEL: Record<string, string> = {
 export function Settings() {
   const s = useStore();
   const demo = s.status?.mode !== 'real';
-  const [opts, setOpts] = useState({ includeTravel: true, includeCommitments: true, includeMeals: false, includeBackups: false });
+  const [opts, setOpts] = useState({ favorites: true, includeTravel: true, includeCommitments: true, includeMeals: false, includeBackups: false });
   const o = s.overrides;
   const set = (patch: Partial<typeof o>) => s.setOverrides({ ...o, ...patch });
 
@@ -35,7 +35,8 @@ export function Settings() {
         <h2>Your re:Invent schedule</h2>
         <p className="lede">
           Write your plan to your official re:Invent schedule, so it shows up in the re:Invent app on your phone: sessions as favorites, and travel and
-          commitments as personal time with leave-by times. Only entries auto:Invent created are ever changed.
+          commitments as personal time with leave-by times. Writing only adds: it never removes a favorite. If one auto:Invent added is no longer
+          in your plan, you’re asked about it, session by session. Its own travel and event blocks are replaced when your plan changes.
         </p>
         {!demo && (
           <p>
@@ -53,17 +54,20 @@ export function Settings() {
           </p>
         )}
         <div className="row">
+          <label className="row" style={{ gap: '0.4rem' }} title="Favorite the sessions in your plan. Untick to write travel and events only.">
+            <input type="checkbox" checked={opts.favorites} onChange={(e) => setOpts({ ...opts, favorites: e.target.checked })} /> Sessions as favorites
+          </label>
           <label className="row" style={{ gap: '0.4rem' }}>
             <input type="checkbox" checked={opts.includeTravel} onChange={(e) => setOpts({ ...opts, includeTravel: e.target.checked })} /> Travel legs
           </label>
-          <label className="row" style={{ gap: '0.4rem' }}>
+          <label className="row" style={{ gap: '0.4rem' }} title="Your meetings and events. Other options you hold for the same time are written too, each marked “Option:”.">
             <input type="checkbox" checked={opts.includeCommitments} onChange={(e) => setOpts({ ...opts, includeCommitments: e.target.checked })} /> Meetings and events
           </label>
           <label className="row" style={{ gap: '0.4rem' }}>
             <input type="checkbox" checked={opts.includeMeals} onChange={(e) => setOpts({ ...opts, includeMeals: e.target.checked })} /> Meals
           </label>
           <label className="row" style={{ gap: '0.4rem' }} title="Keep each slot's Plan B sessions as favorites, so you can find them in the re:Invent app">
-            <input type="checkbox" checked={opts.includeBackups} onChange={(e) => setOpts({ ...opts, includeBackups: e.target.checked })} /> Plan B sessions
+            <input type="checkbox" checked={opts.favorites && opts.includeBackups} disabled={!opts.favorites} onChange={(e) => setOpts({ ...opts, includeBackups: e.target.checked })} /> Plan B sessions
           </label>
         </div>
         <div className="row">
@@ -78,8 +82,17 @@ export function Settings() {
             Export calendar (.ics)
           </button>
         </div>
+        {s.staleFavorites.length > 0 && (
+          <p className="stale-favorites">
+            {s.staleFavorites.length === 1 ? '1 favorite auto:Invent added is' : `${s.staleFavorites.length} favorites auto:Invent added are`} no longer in
+            your plan. Nothing was removed.{' '}
+            <button className="btn small" onClick={() => s.reviewFavorites(true)}>
+              Review
+            </button>
+          </p>
+        )}
         <p className="muted" style={{ fontSize: 'var(--t-s)' }}>
-          Writing your plan never reserves or cancels anything. Reservations are never made for you: use Reserve on a session, or the Reserve button when
+          Writing your plan never removes a favorite, and never reserves or cancels anything. Reservations are never made for you: use Reserve on a session, or the Reserve button when
           a watched seat opens, and confirm it.
         </p>
       </section>

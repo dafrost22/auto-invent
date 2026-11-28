@@ -7,6 +7,7 @@ import { MapView } from './components/MapView';
 import { NowView } from './components/NowView';
 import { Settings } from './components/Settings';
 import { Setup } from './components/Setup';
+import { FavoritesReview } from './components/FavoritesReview';
 import { ReserveDialog } from './components/ReserveDialog';
 import { ChatSheet, PendingSheet, SessionSheet, Toasts } from './components/Sheets';
 import { WeekView } from './components/WeekView';
@@ -165,6 +166,7 @@ export function App() {
       <PendingSheet />
       <SessionSheet />
       <ReserveDialog />
+      <FavoritesReview />
       <Toasts />
     </div>
   );

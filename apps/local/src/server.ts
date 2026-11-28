@@ -18,7 +18,7 @@ import {
   type World,
 } from '@auto-invent/core';
 import type { Auth } from './auth';
-import { SYNC_MARKER, personalTimeEntries, whereOf, withRoom, type PersonalTime, type PersonalTimeInput } from '@auto-invent/core';
+import { isSyncEntry, optionTitle, personalTimeEntries, whereOf, withRoom, type PersonalTime, type PersonalTimeInput } from '@auto-invent/core';
 import type { AttendeeMemory } from './agent/memory';
 import type { Concierge } from './agent/concierge';
 import type { CatalogService } from './catalog-service';
@@ -296,19 +296,20 @@ export function createApp(d: AppDeps): Hono {
     if (d.mode === 'demo') {
       const schedule = st.demoSchedule ?? { reserved: [], favorites: [], personalTime: [] };
       const plan = computeSync(week, schedule, d.world, { ...options, managedFavorites: managed });
-      const favorites = [...new Set([...schedule.favorites.filter((f) => !plan.favoritesToRemove.includes(f)), ...plan.favoritesToAdd])];
+      const favorites = [...new Set([...schedule.favorites, ...plan.favoritesToAdd])];
       const personalTime = [
         ...schedule.personalTime.filter((p) => !plan.personalTimeToDelete.includes(p.personalTimeId)),
         ...plan.personalTimeToCreate.map((p, i) => ({ ...p, personalTimeId: `demo-pt-${Date.now()}-${i}` })),
       ];
-      await patchState({ demoSchedule: { ...schedule, favorites, personalTime }, managedFavorites: [...new Set([...managed, ...plan.favoritesToAdd])].filter((f) => !plan.favoritesToRemove.includes(f)) });
-      return c.json({ simulated: true, plan, failures: [] });
+      await patchState({ demoSchedule: { ...schedule, favorites, personalTime }, managedFavorites: [...new Set([...managed, ...plan.favoritesToAdd])] });
+      return c.json({ simulated: true, plan, failures: [], unconfirmed: [] });
     }
     try {
       const schedule = (await d.gateway.getSchedule()).value;
       const plan = computeSync(week, schedule, d.world, { ...options, managedFavorites: managed });
-      const failures: Array<{ op: string; id: string; code: string }> = [];
-      const total = plan.favoritesToAdd.length + plan.favoritesToRemove.length + plan.personalTimeToCreate.length + plan.personalTimeToDelete.length;
+      const failures: Array<{ op: string; id: string; code: string; message?: string }> = [];
+      const failed = (op: string, id: string) => (e: unknown) => void failures.push({ op, id, code: codeOf(e), message: (e as Error).message });
+      const total = plan.favoritesToAdd.length + plan.personalTimeToCreate.length + plan.personalTimeToDelete.length;
       let done = 0;
       const tick = (stage: string) => d.hub.emit({ type: 'sync', stage, done: ++done, total });
 
@@ -320,23 +321,58 @@ export function createApp(d: AppDeps): Hono {
         for (const f of r.failed) if (f.code !== 'alreadyFavorited') failures.push({ op: 'favorite', id: f.sessionId, code: f.code });
         for (const _ of batch) tick('favorites');
       }
-      for (const id of plan.favoritesToRemove) {
-        await d.gateway.disassociateFavorite(id).catch((e) => failures.push({ op: 'unfavorite', id, code: codeOf(e) }));
-        tick('favorites');
-      }
+      // Favorites are only ever added here. Ones that have left the plan (plan.staleFavorites) go back
+      // to the attendee, who removes them one by one or not at all (/api/favorites/remove).
       for (const id of plan.personalTimeToDelete) {
-        await d.gateway.deletePersonalTime(id).catch((e) => failures.push({ op: 'delete-personal-time', id, code: codeOf(e) }));
+        await d.gateway.deletePersonalTime(id).catch(failed('delete-personal-time', id));
         tick('personal time');
       }
+      const written: PersonalTimeInput[] = [];
       for (const p of plan.personalTimeToCreate) {
-        await d.gateway.createPersonalTime(p).catch((e) => failures.push({ op: 'create-personal-time', id: p.title, code: codeOf(e) }));
+        await d.gateway.createPersonalTime(p).then(() => written.push(p), failed('create-personal-time', p.title));
         tick('personal time');
       }
-      await patchState({ managedFavorites: [...new Set([...managed, ...added])].filter((f) => !plan.favoritesToRemove.includes(f)) });
-      return c.json({ simulated: false, plan, failures, surfaces: d.gateway.status().counts });
+      await patchState({ managedFavorites: [...new Set([...managed, ...added])] });
+      // A create answers with nothing, so read the schedule back: what was sent is either there or named.
+      const unconfirmed = written.length ? (await d.gateway.missingPersonalTime(written).catch(() => [])).map((p) => p.title) : [];
+      return c.json({ simulated: false, plan, failures, unconfirmed, surfaces: d.gateway.status().counts });
     } catch (err) {
       return apiError(c, err);
     }
+  });
+
+  /**
+   * Takes sessions off the attendee's favorites. Writing a plan never does this: it only adds.
+   * Every session here was chosen by the attendee, one by one, in the review dialog; the request
+   * must say so (`confirmed: true`), and only a favorite auto:Invent added itself can be removed.
+   */
+  app.post('/api/favorites/remove', async (c) => {
+    const { sessionIds, confirmed } = (await c.req.json()) as { sessionIds?: unknown; confirmed?: unknown };
+    if (confirmed !== true || !Array.isArray(sessionIds) || !sessionIds.length || sessionIds.some((id) => typeof id !== 'string' || !id)) {
+      return c.json({ error: 'confirmationRequired', message: 'Removing a favorite needs your confirmation for that session in auto:Invent.' }, 400);
+    }
+    const ids = [...new Set(sessionIds as string[])];
+    const st = await state();
+    const managed = st.managedFavorites ?? [];
+    const ours = ids.filter((id) => managed.includes(id));
+    const failures: Array<{ id: string; code: string; message?: string }> = ids
+      .filter((id) => !managed.includes(id))
+      .map((id) => ({ id, code: 'notOurs', message: 'auto:Invent didn’t add this favorite, so it won’t remove it.' }));
+    const removed: string[] = [];
+    if (d.mode === 'demo') {
+      const schedule = st.demoSchedule ?? { reserved: [], favorites: [], personalTime: [] };
+      removed.push(...ours);
+      await patchState({ demoSchedule: { ...schedule, favorites: schedule.favorites.filter((f) => !ours.includes(f)) }, managedFavorites: managed.filter((id) => !ours.includes(id)) });
+      return c.json({ simulated: true, removed, failures });
+    }
+    for (const id of ours) {
+      await d.gateway.disassociateFavorite(id).then(
+        () => removed.push(id),
+        (e) => failures.push({ id, code: codeOf(e), message: (e as Error).message }),
+      );
+    }
+    await patchState({ managedFavorites: managed.filter((id) => !removed.includes(id)) });
+    return c.json({ simulated: false, removed, failures });
   });
 
   /** One-tap reserve. Never called automatically; the attendee taps it for one session. */
@@ -386,22 +422,27 @@ export function createApp(d: AppDeps): Hono {
     return c.json({ watching: d.watcher.list().length });
   });
 
-  /** A commitment the attendee just applied: written to their official schedule as personal time, via MCP. */
+  /**
+   * A commitment the attendee just applied: written to their official schedule as personal time, via MCP.
+   * `option` is one they hold beside their pick for that time; it is written marked as an option.
+   */
   app.post('/api/schedule/commitment', async (c) => {
-    const { title, start, end, placeId, room } = (await c.req.json()) as { title: string; start: number; end: number; placeId: string; room?: string };
-    const entries = commitmentEntries(title, start, end, whereOf(withRoom({}, room), d.world.places.get(placeId)?.name ?? placeId), d.world.tz);
+    const { title, start, end, placeId, room, option } = (await c.req.json()) as { title: string; start: number; end: number; placeId: string; room?: string; option?: boolean };
+    const entries = commitmentEntries(title, start, end, whereOf(withRoom({}, room), d.world.places.get(placeId)?.name ?? placeId), d.world.tz, option === true);
     if (d.mode === 'demo') {
       const st = await state();
       const schedule = st.demoSchedule ?? { reserved: [], favorites: [], personalTime: [] };
       const added = entries.map((e, n) => ({ ...e, personalTimeId: `demo-pt-${Date.now()}-${n}` }));
       await patchState({ demoSchedule: { ...schedule, personalTime: [...schedule.personalTime, ...added] } });
-      return c.json({ simulated: true, via: 'demo' });
+      return c.json({ simulated: true, via: 'demo', confirmed: true });
     }
     try {
       let via = 'mcp';
       // A commitment past midnight is written as two blocks, since one can't cross it.
       for (const e of entries) via = (await d.gateway.createPersonalTime(e)).via;
-      return c.json({ simulated: false, via });
+      // A create answers with nothing, so say whether the entry can be seen on the schedule.
+      const confirmed = (await d.gateway.missingPersonalTime(entries).catch(() => entries)).length === 0;
+      return c.json({ simulated: false, via, confirmed });
     } catch (err) {
       return apiError(c, err);
     }
@@ -409,10 +450,10 @@ export function createApp(d: AppDeps): Hono {
 
   /** Takes a commitment back off the official schedule (one auto:Invent wrote), e.g. after switching to another option. */
   app.post('/api/schedule/commitment/remove', async (c) => {
-    const { title, start, end, placeId } = (await c.req.json()) as { title: string; start: number; end: number; placeId: string };
-    const wanted = commitmentEntries(title, start, end, d.world.places.get(placeId)?.name ?? placeId, d.world.tz);
+    const { title, start, end, placeId, option } = (await c.req.json()) as { title: string; start: number; end: number; placeId: string; option?: boolean };
+    const wanted = commitmentEntries(title, start, end, d.world.places.get(placeId)?.name ?? placeId, d.world.tz, option === true);
     const matches = (p: PersonalTime) =>
-      p.description?.startsWith(SYNC_MARKER) &&
+      isSyncEntry(p) &&
       wanted.some((w) => w.title === p.title && w.startDateTime.slice(0, 16) === p.startDateTime.slice(0, 16) && w.endDateTime.slice(0, 16) === p.endDateTime.slice(0, 16));
     if (d.mode === 'demo') {
       const st = await state();
@@ -500,6 +541,8 @@ function page(title: string, body: string): string {
   return `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font:16px system-ui;margin:3rem;max-width:40rem"><h1>${title}</h1><p>${body}</p></body>`;
 }
 
-function commitmentEntries(title: string, start: number, end: number, location: string, tz: string): PersonalTimeInput[] {
-  return personalTimeEntries(start, end, { title, lines: ['Added from auto:Invent.'], location }, tz);
+/** A commitment as personal time: the pick under its own name, an option the attendee holds beside it marked as one. */
+function commitmentEntries(title: string, start: number, end: number, location: string, tz: string, option = false): PersonalTimeInput[] {
+  const f = option ? { title: optionTitle(title), lines: ['One of your options for this time. Switch in auto:Invent.'] } : { title, lines: ['Added from auto:Invent.'] };
+  return personalTimeEntries(start, end, { ...f, location }, tz);
 }

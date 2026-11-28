@@ -8,10 +8,23 @@ import { z } from 'zod';
  */
 export const NS = 'AWSEventsPublicApi-Mcp-prod___';
 
-export function fakeEventsMcp(opts: { favoritesArg?: string } = {}) {
+export type FakeEventsOptions = {
+  favoritesArg?: string;
+  /** The API status to refuse a personal-time write with, if any. */
+  refusePersonalTime?: (args: Record<string, unknown>) => number | null;
+  /** How many schedule reads pass before a new personal-time entry shows up (the live service can lag). */
+  lagReads?: number;
+};
+
+export function fakeEventsMcp(opts: FakeEventsOptions = {}) {
   const calls: Array<{ tool: string; args: Record<string, unknown> }> = [];
   const schedule = { reserved: ['DMO-SVL301'], favorites: ['DMO-AIM250'], personalTime: [] as Array<Record<string, unknown>> };
   const json = (x: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(x) }] });
+  // What the live server sends: a write that worked answers `{"content":""}`, and a refused one
+  // answers with the API's error body and status as an ordinary result (`isError` is not set).
+  const done = () => json({ content: '' });
+  const refused = (httpStatus: number) => json({ message: httpStatus === 400 ? 'The personal time entry could not be applied' : `Refused with ${httpStatus}`, httpStatus });
+  const unseen = new Map<string, number>();
 
   const make = () => {
     const real = new McpServer({ name: 'fake-awsevents', version: '1.0.0' });
@@ -21,7 +34,9 @@ export function fakeEventsMcp(opts: { favoritesArg?: string } = {}) {
     server.registerTool('GetEvent', { description: 'Gets an event', inputSchema: { eventId: z.string() } }, async (a) => json({ event: { eventId: a.eventId } }));
     server.registerTool('GetSchedule', { description: "Gets the caller's schedule", inputSchema: { eventId: z.string() } }, async (a) => {
       calls.push({ tool: 'GetSchedule', args: a });
-      return json({ schedule });
+      const personalTime = schedule.personalTime.filter((p) => !unseen.get(String(p.personalTimeId)));
+      for (const [id, reads] of unseen) unseen.set(id, reads - 1);
+      return json({ schedule: { ...schedule, personalTime } });
     });
     server.registerTool('GetSession', { description: 'Gets a session', inputSchema: { eventId: z.string(), sessionId: z.string() } }, async (a) => {
       calls.push({ tool: 'GetSession', args: a });
@@ -37,7 +52,10 @@ export function fakeEventsMcp(opts: { favoritesArg?: string } = {}) {
     });
     server.registerTool('DisassociateFavorite', { description: 'Unfavorites', inputSchema: { eventId: z.string(), sessionId: z.string() } }, async (a) => {
       calls.push({ tool: 'DisassociateFavorite', args: a });
-      return json({});
+      const k = schedule.favorites.indexOf(a.sessionId);
+      if (k < 0) return refused(404);
+      schedule.favorites.splice(k, 1);
+      return done();
     });
     server.registerTool(
       'CreatePersonalTime',
@@ -47,13 +65,21 @@ export function fakeEventsMcp(opts: { favoritesArg?: string } = {}) {
       },
       async (a) => {
         calls.push({ tool: 'CreatePersonalTime', args: a });
-        schedule.personalTime.push({ ...a, personalTimeId: `pt-${calls.length}` });
-        return { content: [] };
+        const status = opts.refusePersonalTime?.(a) ?? null;
+        if (status) return refused(status);
+        const { eventId: _eventId, ...entry } = a;
+        const personalTimeId = `pt-${calls.length}`;
+        schedule.personalTime.push({ ...entry, personalTimeId });
+        if (opts.lagReads) unseen.set(personalTimeId, opts.lagReads);
+        return done();
       },
     );
     server.registerTool('DeletePersonalTime', { description: 'Deletes personal time', inputSchema: { eventId: z.string(), personalTimeId: z.string() } }, async (a) => {
       calls.push({ tool: 'DeletePersonalTime', args: a });
-      return { content: [] };
+      const k = schedule.personalTime.findIndex((p) => p.personalTimeId === a.personalTimeId);
+      if (k < 0) return refused(404);
+      schedule.personalTime.splice(k, 1);
+      return done();
     });
     server.registerTool('ReserveSessions', { description: 'Reserves seats', inputSchema: { eventId: z.string(), sessionIds: z.array(z.string()) } }, async (a) => {
       calls.push({ tool: 'ReserveSessions', args: a });

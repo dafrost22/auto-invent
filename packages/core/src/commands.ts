@@ -155,7 +155,7 @@ export function parseCommand(text: string, world: World, today?: string): Intent
             : 'other';
     const title =
       t
-        // "a" and "an" are dropped only as whole words ("add Awards ceremony" keeps its A), and a
+        // "a" and "an" are dropped only as whole words ("add Alumni mixer" keeps its A), and a
         // day only as a whole day name ("Sundowner" is not Sunday).
         .replace(/^(please\s+)?(add|i have|i've got|got|have|schedule|booked)\s+((a|an)\s+)?/i, '')
         .replace(/\s+(at|@)\s+.*$/i, '')
