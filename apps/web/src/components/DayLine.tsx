@@ -2,6 +2,8 @@ import { useMemo } from 'react';
 import { zonedToEpoch, type DayPlan, type PlanItem } from '@auto-invent/core';
 import { MODE_COLOR, placeName } from '../lib/format';
 import { useStore } from '../lib/store';
+import { useCurrent } from '../lib/clock';
+import { placeNow } from '../lib/current';
 
 /**
  * The day line: a train-timetable graph (after Marey) of the attendee's day.
@@ -14,7 +16,8 @@ export function DayLine({ day, animate = true }: { day: DayPlan; animate?: boole
   const catalog = useStore((s) => s.catalog);
   const hotelId = useStore((s) => s.request?.hotelId);
   const select = useStore((s) => s.select);
-  const now = useStore((s) => s.now());
+  const { now, today, current } = useCurrent();
+  const live = day.date === today ? current : null;
 
   const model = useMemo(() => {
     const placeIds = new Set<string>();
@@ -101,7 +104,12 @@ export function DayLine({ day, animate = true }: { day: DayPlan; animate?: boole
     return null;
   };
 
-  const inDay = now >= model.t0 && now <= model.t1;
+  const inDay = !!live && now >= model.t0 && now <= model.t1;
+  // The lamp sits on your route where the plan has you: on a venue's row, or part-way down a trip's slope.
+  const spot = inDay && live ? placeNow(day, live, now) : null;
+  const known = (id: string) => rowIndex.has(id);
+  const lampY = !spot ? null : 'at' in spot ? (known(spot.at) ? y(spot.at) : null) : known(spot.from) && known(spot.to) ? y(spot.from) + (y(spot.to) - y(spot.from)) * spot.progress : null;
+  const on = live?.item && live.item.kind !== 'travel' && live.item.placeId && known(live.item.placeId) ? live.item : null;
 
   return (
     <figure className="dayline" aria-label={`Day line for ${day.date}: where you are through the day, north to south along the Strip`}>
@@ -134,7 +142,14 @@ export function DayLine({ day, animate = true }: { day: DayPlan; animate?: boole
           />
         ))}
         {day.items.map(bar)}
+        {on && <rect className="now-bar" x={x(on.start) - 3} y={y(on.placeId) - 10} width={Math.max(4, x(on.end) - x(on.start)) + 6} height={20} rx={5} />}
         {inDay && <line className="now-line" x1={x(now)} x2={x(now)} y1={TOP - 8} y2={H - 2} />}
+        {inDay && lampY !== null && (
+          <g className="now-lamp" transform={`translate(${x(now)} ${lampY})`}>
+            <circle className="halo" r={6} />
+            <circle className="bulb" r={6} />
+          </g>
+        )}
       </svg>
     </figure>
   );

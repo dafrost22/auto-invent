@@ -44,7 +44,7 @@ const words = (s: string) => norm(s).split(' ').filter((w) => w && !FILLER.has(w
  * same place ("Welcome reception" for "Welcome reception in the Expo").
  *
  * The time and place alone never make two events the same: a property hosts many things at
- * once, and two parties that both start at 8pm at the Venetian are two parties.
+ * once, and two parties that start at the same hour in the same hotel are two parties.
  */
 export function sameCommitment(list: Commitment[], c: Pick<Commitment, 'title' | 'start' | 'placeId'>): Commitment | null {
   const want = words(c.title);

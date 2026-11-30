@@ -8,11 +8,13 @@ import { NowView } from './components/NowView';
 import { Settings } from './components/Settings';
 import { Setup } from './components/Setup';
 import { FavoritesReview } from './components/FavoritesReview';
+import { Lamp, NowStrip } from './components/NowStrip';
 import { ReserveDialog } from './components/ReserveDialog';
 import { ChatSheet, PendingSheet, SessionSheet, Toasts } from './components/Sheets';
 import { WeekView } from './components/WeekView';
 import { dayLong, dayNum, dayShort, miles, minutes } from './lib/format';
 import { useStore, type View } from './lib/store';
+import { useCurrent } from './lib/clock';
 import { dayNotes } from './lib/notes';
 
 const NAV: Array<{ view: View; label: string; icon: typeof Clock }> = [
@@ -31,6 +33,16 @@ export function App() {
   }, []);
   useEffect(() => {
     document.getElementById('main')?.scrollTo({ top: 0 });
+    // Today's agenda and the week open where you are in the day, not at the top of the morning.
+    let frame = 0;
+    if (s.view === 'day' || s.view === 'week') {
+      frame = requestAnimationFrame(() => {
+        document.querySelector('#main [data-now-anchor]')?.scrollIntoView({ block: 'center', inline: 'center' });
+      });
+    }
+    return () => {
+      cancelAnimationFrame(frame);
+    };
   }, [s.view, s.day]);
   // A tab left open from before the event switches from the preview to the real time.
   useEffect(() => {
@@ -46,6 +58,9 @@ export function App() {
   const demo = s.status && s.status.mode !== 'real';
   const planned = !!s.week && s.view !== 'setup';
   const day = s.week?.days.find((d) => d.date === s.day) ?? s.week?.days[0];
+  // "Live" while today is one of the planned days: the Now tab and today's day tab carry the lamp.
+  const { today, day: liveDay } = useCurrent();
+  const live = planned && !!liveDay;
 
   return (
     <div className="shell">
@@ -58,8 +73,9 @@ export function App() {
             {s.week.days.map((d) => (
               <button
                 key={d.date}
-                className="daytab"
+                className={`daytab ${d.date === today ? 'is-today' : ''}`}
                 aria-current={d.date === day?.date && (s.view === 'day' || s.view === 'map')}
+                aria-label={`${dayLong(d.date)}${d.date === today ? ', today' : ''}`}
                 onClick={() => {
                   s.setDay(d.date);
                   if (s.view !== 'map') s.setView('day');
@@ -67,6 +83,7 @@ export function App() {
               >
                 <span>{dayShort(d.date)}</span>
                 <b>{dayNum(d.date)}</b>
+                {d.date === today && <Lamp />}
               </button>
             ))}
           </nav>
@@ -76,6 +93,7 @@ export function App() {
             {NAV.map(({ view, label, icon: Icon }) => (
               <button key={view} aria-current={s.view === view} onClick={() => s.setView(view)}>
                 <Icon size={16} aria-hidden /> {label === 'You' ? 'Settings' : label}
+                {view === 'now' && live && <Lamp />}
               </button>
             ))}
             <button aria-current={false} onClick={() => s.setView('setup')}>
@@ -94,6 +112,8 @@ export function App() {
       ) : (
         <div />
       )}
+
+      {planned && s.view !== 'now' ? <NowStrip /> : <div />}
 
       <main className="main" id="main">
         {!s.ready && <p style={{ padding: '2rem' }}>Loading…</p>}
@@ -155,7 +175,10 @@ export function App() {
         <nav className="tabbar" aria-label="Views">
           {NAV.map(({ view, label, icon: Icon }) => (
             <button key={view} aria-current={s.view === view} onClick={() => s.setView(view)}>
-              <Icon size={20} aria-hidden />
+              <span className="tab-icon">
+                <Icon size={20} aria-hidden />
+                {view === 'now' && live && <Lamp />}
+              </span>
               {label}
             </button>
           ))}

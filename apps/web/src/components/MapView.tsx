@@ -13,6 +13,7 @@ import { FLOW, flowImage, swatchStyle, type FlowMode } from '../lib/flow';
 import { buildRoute } from '../lib/route-model';
 import { lineTip, placeTip, stationTip, stopTip, tripTip } from '../lib/map-tips';
 import { MapRail } from './MapRail';
+import { useCurrent } from '../lib/clock';
 
 maplibregl.setWorkerUrl(workerUrl);
 
@@ -74,9 +75,25 @@ export function MapView({ date, compact = false }: { date: string; compact?: boo
   const route = useMemo(() => buildRoute(world, day, catalog), [world, day, catalog]);
   const [focus, setFocus] = useState<number | null>(null);
 
+  // Today only: the place the plan has you at is lit, or the trip you're on glows.
+  const { today, current } = useCurrent();
+  const nowItem = date === today ? current.item : null;
+  const nowPlace = nowItem && nowItem.kind !== 'travel' ? nowItem.placeId : null;
+  const nowTrip = nowItem?.kind === 'travel' ? (route.trips.find((x) => x.item.id === nowItem.id)?.n ?? null) : null;
+
   // The map's event handlers are bound once; they read the latest values through this ref.
-  const live = useRef({ world, route, date, hotelId, t, setFocus });
-  live.current = { world, route, date, hotelId, t, setFocus };
+  const live = useRef({ world, route, date, hotelId, t, setFocus, nowPlace, nowTrip });
+  live.current = { world, route, date, hotelId, t, setFocus, nowPlace, nowTrip };
+
+  /** Light the marker for where you are now. Your stop there if it has one, otherwise the place's own number. */
+  const markNow = () => {
+    const map = mapRef.current;
+    if (!map || !ready.current) return;
+    const { nowPlace: place, nowTrip: trip } = live.current;
+    const hasStop = markers.current.some((m) => m.kind === 'stop' && m.placeId === place);
+    for (const m of markers.current) m.el.classList.toggle('is-now', m.placeId === place && (m.kind === 'stop' || !hasStop));
+    if (map.getLayer('route-now')) map.setFilter('route-now', ['==', ['get', 'trip'], trip ?? -1]);
+  };
 
   const showTip = (at: LngLat, content: HTMLElement, pin = false) => {
     const map = mapRef.current;
@@ -144,6 +161,15 @@ export function MapView({ date, compact = false }: { date: string; compact?: boo
         filter: ['==', ['get', 'trip'], -1],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': SODIUM, 'line-width': 18, 'line-blur': 5, 'line-opacity': 0.7, 'line-offset': OFFSET },
+      });
+      // The trip you're on right now keeps a steady glow, whatever else is in focus.
+      map.addLayer({
+        id: 'route-now',
+        type: 'line',
+        source: 'route',
+        filter: ['==', ['get', 'trip'], -1],
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': SODIUM, 'line-width': 22, 'line-blur': 8, 'line-opacity': 0.55, 'line-offset': OFFSET },
       });
       map.addLayer({
         id: 'route-casing',
@@ -347,6 +373,7 @@ export function MapView({ date, compact = false }: { date: string; compact?: boo
         for (const p of pts) b.extend(p);
         map.fitBounds(b, { padding: viewPadding(compact, 70), maxZoom: 15.5, duration: 600 });
       }
+      markNow();
     };
     if (ready.current) update();
     else pending.current = update;
@@ -366,6 +393,11 @@ export function MapView({ date, compact = false }: { date: string; compact?: boo
     const ends = new Set(trip ? [trip.item.leg.from, trip.item.leg.to] : []);
     for (const m of markers.current) m.el.classList.toggle('is-focus', ends.has(m.placeId));
   }, [focus, route]);
+
+  useEffect(() => {
+    markNow();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nowPlace, nowTrip]);
 
   const pickTrip = (n: number) => {
     const map = mapRef.current;

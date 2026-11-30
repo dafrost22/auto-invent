@@ -35,8 +35,8 @@ describe('agent commands', () => {
       const r = parseCommand(text, w);
       return r.intent === 'add_commitment' ? [r.args.title, r.args.placeId, r.args.room] : null;
     };
-    expect(room('add AnyCompany party at the Rooftop Bar at the Venetian 7pm to 10pm Wed')).toEqual(['AnyCompany party', 'venetian', 'Rooftop Bar']);
-    expect(room('add Example Corp party at Café Lumière, Venetian 7pm Wed')).toEqual(['Example Corp party', 'venetian', 'Café Lumière']);
+    expect(room('add AnyCompany party at the Rooftop Bar at the Venetian 9pm to 11pm Wed')).toEqual(['AnyCompany party', 'venetian', 'Rooftop Bar']);
+    expect(room('add Example Corp party at Café Lumière, Venetian 9pm Wed')).toEqual(['Example Corp party', 'venetian', 'Café Lumière']);
     expect(room('add customer sync at Caesars Forum, Room 216 on Wednesday 2:30pm')).toEqual(['Customer sync', 'caesars-forum', 'Room 216']);
     expect(room('add dinner at Wynn 7pm Tue')).toEqual(['Dinner', 'wynn', null]);
     expect(room('add dinner at the Wynn Resort 7pm Tue')).toEqual(['Dinner', 'wynn', null]);

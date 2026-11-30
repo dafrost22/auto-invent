@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { World } from '@auto-invent/core';
 import { MODE_LABEL, dayLong, minutes, miles } from '../lib/format';
 import type { FlowMode } from '../lib/flow';
 import type { DayRoute } from '../lib/route-model';
+import { useCurrent } from '../lib/clock';
+import { timeLeft } from '../lib/current';
 
 type Props = {
   world: World;
@@ -38,6 +40,28 @@ function Clock({ text }: { text: string }) {
 export function MapRail({ world, date, route, hotelId, focus, walkKm, t, onFocus, onPick, onStop, onSession }: Props) {
   const [open, setOpen] = useState(false);
   const name = (id: string) => world.places.get(id)?.name ?? id;
+  // Today only: rows behind you are dimmed, the stop you're at or the trip you're on is lit.
+  const { now, today, current } = useCurrent();
+  const live = date === today && current.phase !== 'off';
+  const nowItem = live ? current.item : null;
+  const tripState = (n: number) => {
+    const item = route.trips[n - 1]!.item;
+    return !live ? '' : nowItem?.id === item.id ? 'is-now' : item.end <= now ? 'is-past' : '';
+  };
+  const stopState = (n: number) => {
+    const entries = route.stops[n - 1]!.entries;
+    if (!live) return '';
+    const here = nowItem && nowItem.kind !== 'travel' && entries.some((e) => e.start === nowItem.start && e.end === nowItem.end && e.start <= now && e.end > now);
+    return here ? 'is-now' : entries.every((e) => e.end <= now) ? 'is-past' : '';
+  };
+  // Open the list where you are in the day. Only the list scrolls, never the page behind it.
+  const list = useRef<HTMLOListElement>(null);
+  const nowKey = nowItem?.id ?? null;
+  useEffect(() => {
+    const el = list.current;
+    const row = el?.querySelector<HTMLElement>('.rail-row.is-now');
+    if (el && row) el.scrollTop = Math.max(0, row.offsetTop - el.offsetTop - el.clientHeight / 3);
+  }, [date, nowKey]);
   const first = route.trips[0];
   const last = route.trips[route.trips.length - 1];
 
@@ -65,12 +89,12 @@ export function MapRail({ world, date, route, hotelId, focus, walkKm, t, onFocus
           {route.trips.length} trip{route.trips.length === 1 ? '' : 's'} · {miles(walkKm)} on foot
         </span>
       </button>
-      <ol className="rail-list">
+      <ol className="rail-list" ref={list}>
         {rows.map((r, k) => {
           if (r.kind === 'home') {
             const trip = r.at === 'start' ? first! : last!;
             return (
-              <li key={`h${k}`} className={`rail-row rail-home ${r.at}`} onMouseEnter={() => onFocus(null)}>
+              <li key={`h${k}`} className={`rail-row rail-home ${r.at} ${live && (r.at === 'start' ? trip.item.leaveBy : trip.item.end) <= now ? 'is-past' : ''}`} onMouseEnter={() => onFocus(null)}>
                 <span className="rail-time">
                   <Clock text={t(r.at === 'start' ? trip.item.leaveBy : trip.item.end)} />
                 </span>
@@ -89,7 +113,7 @@ export function MapRail({ world, date, route, hotelId, focus, walkKm, t, onFocus
           if (r.kind === 'stop') {
             const s = route.stops[r.n - 1]!;
             return (
-              <li key={`s${r.n}`} className="rail-row rail-stop" onMouseEnter={() => onFocus(null)}>
+              <li key={`s${r.n}`} className={`rail-row rail-stop ${stopState(r.n)}`} onMouseEnter={() => onFocus(null)}>
                 <span className="rail-time">
                   <Clock text={t(s.entries[0]!.start)} />
                 </span>
@@ -99,10 +123,15 @@ export function MapRail({ world, date, route, hotelId, focus, walkKm, t, onFocus
                   </button>
                 </span>
                 <div className="rail-body">
+                  {stopState(r.n) === 'is-now' && nowItem && (
+                    <span className="rail-now">
+                      <span className="now-tag">Now</span> {timeLeft(nowItem.end, now)}
+                    </span>
+                  )}
                   <b>{name(s.placeId)}</b>
                   <ul>
                     {s.entries.map((e, i) => (
-                      <li key={i}>
+                      <li key={i} className={!live ? undefined : e.end <= now ? 'is-done' : nowItem && e.start === nowItem.start && e.end === nowItem.end && e.start <= now ? 'is-on' : undefined}>
                         {i > 0 && <time>{t(e.start)}</time>}
                         {e.sessionId ? (
                           <button className="linklike" onClick={() => onSession(e.sessionId!)}>
@@ -125,7 +154,7 @@ export function MapRail({ world, date, route, hotelId, focus, walkKm, t, onFocus
           return (
             <li
               key={`t${r.n}`}
-              className={`rail-row rail-trip ${focus === r.n ? 'is-focus' : ''} ${focus !== null && focus !== r.n ? 'is-dim' : ''}`}
+              className={`rail-row rail-trip ${focus === r.n ? 'is-focus' : ''} ${focus !== null && focus !== r.n ? 'is-dim' : ''} ${tripState(r.n)}`}
               data-mode={leg.mode}
               role="button"
               tabIndex={0}
@@ -149,6 +178,11 @@ export function MapRail({ world, date, route, hotelId, focus, walkKm, t, onFocus
                 ))}
               </span>
               <div className="rail-body">
+                {tripState(r.n) === 'is-now' && (
+                  <span className="rail-now">
+                    <span className="now-tag">On the way</span> arrive about {t(trip.item.end)}
+                  </span>
+                )}
                 <b>
                   {MODE_LABEL[leg.mode]} <span className="rail-dur">{minutes(leg.minutes)}</span>
                 </b>

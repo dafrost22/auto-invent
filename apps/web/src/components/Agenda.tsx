@@ -1,6 +1,10 @@
+import { Fragment } from 'react';
 import type { DayPlan, PlanItem, SessionItem } from '@auto-invent/core';
 import { Bus, Car, Footprints, TrainFront, Accessibility, Coffee, Hotel, Star, Check, X } from 'lucide-react';
-import { MODE_COLOR, MODE_LABEL, minutes, placeName, tf } from '../lib/format';
+import { MODE_COLOR, MODE_LABEL, minutes, placeName, relative, tf } from '../lib/format';
+import { useCurrent } from '../lib/clock';
+import { gapBefore, stateOf, timeLeft } from '../lib/current';
+import { Lamp } from './NowStrip';
 import { useStore } from '../lib/store';
 import { EventOptions, PickBadge } from './EventOptions';
 import { Where } from './Where';
@@ -18,6 +22,50 @@ export function Agenda({ day }: { day: DayPlan }) {
   const schedule = useStore((s) => s.schedule);
   const drop = useStore((s) => s.dropCommitment);
   const t = tf(world);
+  // Only today's agenda is lit: what's done is dimmed, the current thing carries the lamp.
+  const { now, today, current } = useCurrent();
+  const live = day.date === today ? current : null;
+  const ordered = routeOrder(day.items);
+  const gap = live ? gapBefore(ordered, live, now) : null;
+
+  const state = (i: PlanItem) => (live ? stateOf(i, live, now) : 'later');
+  /** The row's classes, with where it stands today. */
+  const cls = (i: PlanItem, base = '') => {
+    const st = state(i);
+    return `${base} ${st === 'later' ? '' : `is-${st}`}`.trim() || undefined;
+  };
+  /** The lamp, part-way down the current row's stretch of rail. */
+  const lamp = (i: PlanItem) => (live && state(i) === 'now' ? <span className="rail-lamp" style={{ '--p': live.progress } as React.CSSProperties}><Lamp /></span> : null);
+  /** The line above a row's text that says how it stands: now, next, or time to leave. */
+  const standing = (i: PlanItem) => {
+    const st = state(i);
+    if (st === 'now') {
+      return (
+        <p className="standing">
+          <span className="now-tag">{i.kind === 'travel' ? 'On the way' : 'Now'}</span>
+          <span>{i.kind === 'travel' ? `arrive about ${t(i.end)}` : timeLeft(i.end, now)}</span>
+        </p>
+      );
+    }
+    if (st === 'next') {
+      return (
+        <p className="standing">
+          <span className="next-tag">Next</span>
+          <span>{relative(i.start, now)}</span>
+        </p>
+      );
+    }
+    if (st === 'leave' && i.kind === 'travel') {
+      return (
+        <p className="standing">
+          <span className="next-tag leave">Leave</span>
+          <span>{relative(i.leaveBy, now)}</span>
+        </p>
+      );
+    }
+    return null;
+  };
+  const anchor = (i: PlanItem) => (state(i) === 'now' ? { 'data-now-anchor': '' } : {});
 
   const row = (i: PlanItem, k: number, items: PlanItem[]) => {
     const next = items[k + 1];
@@ -25,7 +73,7 @@ export function Agenda({ day }: { day: DayPlan }) {
 
     if (i.kind === 'hotel') {
       return (
-        <li key={i.id} className="small">
+        <li key={i.id} className={cls(i, 'small')}>
           <div className="time">{t(i.time)}</div>
           <div className="rail" style={{ '--rail': i.at === 'leave' ? railColor : 'transparent' } as React.CSSProperties}>
             <Hotel size={16} style={{ marginTop: '0.6rem', background: 'var(--paper)', position: 'relative' }} aria-hidden />
@@ -40,13 +88,16 @@ export function Agenda({ day }: { day: DayPlan }) {
     if (i.kind === 'travel') {
       const Icon = MODE_ICON[i.leg.mode];
       return (
-        <li key={i.id} className="leg">
+        <li key={i.id} className={cls(i, 'leg')} {...anchor(i)}>
           <div className="time">
             <span className="leave">{t(i.leaveBy)}</span>
             <small>leave by</small>
           </div>
-          <div className={`rail ${i.leg.mode === 'walk' ? 'dashed' : ''}`} style={{ '--rail': MODE_COLOR[i.leg.mode] } as React.CSSProperties} />
+          <div className={`rail ${i.leg.mode === 'walk' ? 'dashed' : ''}`} style={{ '--rail': MODE_COLOR[i.leg.mode] } as React.CSSProperties}>
+            {lamp(i)}
+          </div>
           <div className="body">
+            {standing(i)}
             <div className="leg-line">
               <Icon size={16} color={MODE_COLOR[i.leg.mode]} aria-hidden />
               <span>
@@ -66,12 +117,14 @@ export function Agenda({ day }: { day: DayPlan }) {
 
     if (i.kind === 'meal') {
       return (
-        <li key={i.id} className="small">
+        <li key={i.id} className={cls(i, 'small')} {...anchor(i)}>
           <div className="time">{t(i.start)}</div>
           <div className="rail" style={{ '--rail': railColor } as React.CSSProperties}>
             <Coffee size={15} style={{ marginTop: '0.55rem', background: 'var(--paper)', position: 'relative' }} aria-hidden />
+            {lamp(i)}
           </div>
           <div className="body">
+            {standing(i)}
             {i.boxed ? (
               <span>
                 <b>Grab a boxed lunch</b> at {placeName(world, i.placeId)} on your way out
@@ -91,12 +144,14 @@ export function Agenda({ day }: { day: DayPlan }) {
 
     if (i.kind === 'program') {
       return (
-        <li key={i.id} className="small">
+        <li key={i.id} className={cls(i, 'small')} {...anchor(i)}>
           <div className="time">{t(i.start)}</div>
           <div className="rail" style={{ '--rail': railColor } as React.CSSProperties}>
             <span className="stop" style={{ borderColor: 'var(--sodium)' }} />
+            {lamp(i)}
           </div>
           <div className="body">
+            {standing(i)}
             <b>{i.title}</b>
             <div className="why">
               {t(i.start)}–{t(i.end)}
@@ -109,15 +164,17 @@ export function Agenda({ day }: { day: DayPlan }) {
 
     if (i.kind === 'commitment') {
       return (
-        <li key={i.id}>
+        <li key={i.id} className={cls(i)} {...anchor(i)}>
           <div className="time">
             {t(i.start)}
             <small>{t(i.end)}</small>
           </div>
           <div className="rail" style={{ '--rail': railColor } as React.CSSProperties}>
             <span className="stop" style={{ background: 'var(--ink)' }} />
+            {lamp(i)}
           </div>
           <div className="body">
+            {standing(i)}
             <h3>{i.title}</h3>
             <div className="meta">
               <Where commitmentId={i.commitmentId} placeId={i.placeId} />
@@ -136,15 +193,17 @@ export function Agenda({ day }: { day: DayPlan }) {
     const isReserved = i.reserved || schedule?.reserved.includes(i.sessionId);
     const check = checks[i.sessionId];
     return (
-      <li key={i.id}>
+      <li key={i.id} className={cls(i)} {...anchor(i)}>
         <div className="time">
           {t(i.start)}
           <small>{t(i.end)}</small>
         </div>
         <div className="rail" style={{ '--rail': railColor } as React.CSSProperties}>
           <span className={`stop ${i.anchor ? 'anchor' : ''}`} />
+          {lamp(i)}
         </div>
         <div className="body">
+          {standing(i)}
           <h3>
             <button onClick={() => select(i.sessionId)}>
               <span className={`tier ${i.tier}`} aria-label={`${i.tier} tier`} />
@@ -193,7 +252,26 @@ export function Agenda({ day }: { day: DayPlan }) {
 
   return (
     <ol className="agenda" aria-label="Your day, in order">
-      {routeOrder(day.items).map((i, k, arr) => row(i, k, arr))}
+      {ordered.map((i, k, arr) => (
+        <Fragment key={i.id}>
+          {gap && live && i.id === gap.id && (
+            // Between things: the lamp waits on the line, in front of whatever comes next.
+            <li className="now-row" data-now-anchor="">
+              <div className="time">{t(now)}</div>
+              <div className="rail" style={{ '--rail': i.kind === 'travel' ? MODE_COLOR[i.leg.mode] : 'var(--rule)' } as React.CSSProperties}>
+                <span className="rail-lamp" style={{ '--p': 0.5 } as React.CSSProperties}>
+                  <Lamp />
+                </span>
+              </div>
+              <div className="body">
+                <span className="now-tag">Now</span>
+                <span>Free until {t(i.kind === 'travel' ? i.leaveBy : i.start)}</span>
+              </div>
+            </li>
+          )}
+          {row(i, k, arr)}
+        </Fragment>
+      ))}
     </ol>
   );
 }

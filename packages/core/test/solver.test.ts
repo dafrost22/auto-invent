@@ -199,18 +199,18 @@ describe('planWeek', () => {
 
   it('leaves the hotel early enough to take your usual monorail', () => {
     const real = realWorld();
-    const THU = '2026-12-03';
-    const talk = [session({ id: 'V1', date: THU, time: '10:00', venue: 'The Venetian' })];
+    const WED = '2026-12-02';
+    const talk = [session({ id: 'V1', date: WED, time: '11:00', venue: 'The Venetian' })];
     const catalog = normalizeCatalog(talk, real);
     const plan = (preferModes?: Array<'monorail'>) => {
-      const req = defaultPlanRequest({ days: [THU], hotelId: 'mgm-grand', anchors: ['V1'] });
+      const req = defaultPlanRequest({ days: [WED], hotelId: 'mgm-grand', anchors: ['V1'] });
       req.travel = { ...req.travel, ...(preferModes ? { preferModes } : {}) };
       return planWeek(new PlanContext(real, catalog, scoreCatalog(catalog.sessions, profile), req)).days[0]!.items.find((i): i is TravelItem => i.kind === 'travel')!;
     };
     expect(plan().leg.mode).toBe('shuttle');
     const usual = plan(['monorail']);
     expect(usual.leg.mode).toBe('monorail');
-    expect(usual.end).toBeLessThanOrEqual(zonedToEpoch(THU, '10:00', TZ));
+    expect(usual.end).toBeLessThanOrEqual(zonedToEpoch(WED, '11:00', TZ));
   });
 
   it('gives a full session you hold a reservation for the normal arrival margin, not the walk-up one', () => {

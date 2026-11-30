@@ -285,7 +285,8 @@ button.chip[aria-pressed='true'] {
   display: grid;
   /* One column that may shrink: a wide row (six day tabs on a phone) can't widen the whole app. */
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto auto 1fr auto;
+  /* Top bar, demo notice, the "now" strip, the view, the command bar. */
+  grid-template-rows: auto auto auto 1fr auto;
   height: 100%;
 }
 .topbar {
@@ -324,6 +325,7 @@ button.chip[aria-pressed='true'] {
   scrollbar-width: none;
 }
 .daytab {
+  position: relative;
   display: grid;
   justify-items: center;
   min-width: 3.4rem;
@@ -346,13 +348,6 @@ button.chip[aria-pressed='true'] {
 .daytab[aria-current='true'] {
   border-color: var(--ink);
   background: var(--card);
-}
-.daytab .dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 99px;
-  background: var(--sodium);
-  margin-top: 2px;
 }
 .viewnav {
   display: flex;
@@ -951,10 +946,6 @@ button.chip[aria-pressed='true'] {
 }
 .sim-wrap[open] summary {
   margin-bottom: 0.5rem;
-}
-.board .current {
-  font-size: var(--t-s);
-  color: color-mix(in oklab, var(--paper) 75%, transparent);
 }
 .sim {
   display: flex;
@@ -2152,7 +2143,7 @@ button.chip[aria-pressed='true'] {
     color: var(--sodium);
   }
   .shell {
-    grid-template-rows: auto auto 1fr auto auto;
+    grid-template-rows: auto auto auto 1fr auto auto;
   }
   .board .leave .big {
     font-size: var(--t-3xl);
@@ -2644,3 +2635,529 @@ button.chip[aria-pressed='true'] {
   font-weight: 500;
   opacity: 0.8;
 }
+
+/* ------------------------------------------------------------ happening now
+ * One mark for "this is happening now", the same on every view: a lit sodium lamp, like the
+ * lamp beside the current station on a train's strip map. What is behind you is dimmed like
+ * stations already passed, and the next stop gets an outlined tag. */
+.lamp {
+  --lamp: 0.62rem;
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: var(--lamp);
+  height: var(--lamp);
+  border-radius: 99px;
+  background: var(--sodium);
+  /* A darker edge, so the lamp still reads on pale paper. */
+  box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--sodium) 55%, #6b4700);
+}
+.lamp::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--sodium);
+  animation: lamp-pulse 2.4s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+}
+.lamp.is-off {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--sodium);
+}
+.lamp.is-off::after {
+  display: none;
+}
+@keyframes lamp-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  70%,
+  100% {
+    transform: scale(3.1);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lamp::after,
+  .dayline .now-lamp .halo {
+    animation: none;
+    transform: scale(1.9);
+    opacity: 0.28;
+  }
+}
+.now-tag,
+.next-tag {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  font-size: 0.66rem;
+  font-weight: 850;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  line-height: 1;
+  /* Overpass sits high in its line box: a little more room above than below centres the caps. */
+  padding: 0.27rem 0.42rem 0.16rem;
+  border-radius: var(--r-s);
+  white-space: nowrap;
+}
+.now-tag {
+  background: var(--sodium);
+  color: #1b1300;
+}
+.next-tag {
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+  color: var(--ink);
+}
+.next-tag.leave {
+  background: var(--sodium-wash);
+  box-shadow: inset 0 0 0 1.5px var(--sodium);
+}
+
+/* The strip under the top bar: what you're in, how long is left, and what's next. A dark sign in
+ * both themes, like the Now board it opens. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .now-strip {
+    --ink: #172a4b;
+    --paper: #f2f5f9;
+  }
+}
+:root[data-theme='dark'] .now-strip {
+  --ink: #172a4b;
+  --paper: #f2f5f9;
+}
+.now-strip {
+  all: unset;
+  box-sizing: border-box;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-width: 0;
+  padding: 0.55rem 1.25rem 0.6rem;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: var(--t-s);
+  line-height: 1.2;
+  cursor: pointer;
+  overflow: hidden;
+}
+.now-strip:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--sodium);
+}
+/* The track the progress line runs along. */
+.now-strip.is-on::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: color-mix(in oklab, var(--paper) 14%, transparent);
+}
+.now-strip-progress {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--sodium);
+  border-radius: 0 2px 2px 0;
+  transition: width 1s linear;
+}
+.now-strip-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex: none;
+  padding-top: 0.1rem;
+  font-size: 0.7rem;
+  font-weight: 850;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sodium);
+}
+.now-strip-what {
+  display: flex;
+  align-items: baseline;
+  gap: 0.65rem;
+  flex: 1;
+  min-width: 0;
+}
+.now-strip-what b,
+.now-strip-where {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.now-strip-what b {
+  flex: 0 1 auto;
+  font-weight: 750;
+}
+.now-strip-where {
+  flex: 0 2 auto;
+}
+.now-strip-where,
+.now-strip-then {
+  color: color-mix(in oklab, var(--paper) 68%, transparent);
+}
+.now-strip-then {
+  flex: none;
+  white-space: nowrap;
+}
+.now-strip-preview {
+  flex: none;
+  padding: 0.2rem 0.4rem 0.1rem;
+  border-radius: var(--r-s);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--paper) 45%, transparent);
+  font-size: var(--t-xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.now-strip-count {
+  flex: none;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* Between things the number is a leave-by or a start time: sodium, like every leave-by. */
+.now-strip.is-waiting .now-strip-count {
+  color: var(--sodium);
+}
+.now-strip > svg {
+  flex: none;
+  margin-left: -0.45rem;
+  opacity: 0.6;
+}
+
+/* Top bar: today's day tab and the Now tab carry the lamp while the event is on. */
+.daytab .lamp {
+  --lamp: 0.38rem;
+  position: absolute;
+  top: 0.3rem;
+  right: 0.3rem;
+}
+.daytab.is-today span {
+  color: var(--ink);
+  font-weight: 800;
+}
+.viewnav button .lamp {
+  --lamp: 0.42rem;
+}
+.tab-icon {
+  position: relative;
+  display: grid;
+}
+.tab-icon .lamp {
+  --lamp: 0.42rem;
+  position: absolute;
+  top: -1px;
+  right: -8px;
+}
+
+/* Day agenda: the lamp rides the rail down the current row; that row is a lit plate. */
+.agenda .standing {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.3rem;
+  font-size: var(--t-s);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.agenda > li.is-past > .time,
+.agenda > li.is-past > .body,
+.agenda > li.is-past > .rail {
+  opacity: 0.5;
+  transition: opacity 0.15s ease;
+}
+.agenda > li.is-past:hover > *,
+.agenda > li.is-past:focus-within > * {
+  opacity: 1;
+}
+.agenda > li.is-now > .rail,
+.agenda > li.now-row > .rail {
+  z-index: 1;
+}
+.agenda > li.is-now > .body,
+.agenda > li.now-row > .body {
+  /* The plate reaches back toward the rail; the padding puts the text back in line with the other rows. */
+  margin: 0.2rem -0.6rem 0.4rem;
+  padding: 0.5rem 0.6rem 0.65rem;
+  background: var(--sodium-wash);
+  box-shadow: inset 3px 0 0 var(--sodium);
+  border-bottom: 0;
+  border-radius: var(--r-s) var(--r-m) var(--r-m) var(--r-s);
+  color: var(--ink);
+}
+.agenda .rail-lamp {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  /* From the row's stop down to the foot of the row, as the time runs out. */
+  top: calc(1.08rem + (100% - 1.9rem) * var(--p, 0));
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  width: 1.45rem;
+  height: 1.45rem;
+  border-radius: 99px;
+  background: var(--paper);
+  box-shadow: 0 0 0 2px var(--sodium);
+}
+.agenda .rail-lamp .lamp {
+  --lamp: 0.72rem;
+}
+.agenda > li.leg > .rail .rail-lamp {
+  top: calc(0.8rem + (100% - 1.6rem) * var(--p, 0));
+}
+.agenda > li.now-row > .rail .rail-lamp {
+  top: 50%;
+}
+.agenda > li.now-row > .time {
+  align-self: center;
+  padding-top: 0.15rem;
+  font-weight: 850;
+}
+.agenda > li.now-row > .body {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.55rem;
+  padding-block: 0.45rem 0.4rem;
+  font-size: var(--t-s);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Day line: the lamp sits on your route at this minute; the thing you're in is ringed. */
+.dayline .now-bar {
+  fill: color-mix(in oklab, var(--sodium) 20%, transparent);
+  stroke: var(--sodium);
+  stroke-width: 2;
+  pointer-events: none;
+}
+.dayline .now-lamp .bulb {
+  fill: var(--sodium);
+  stroke: var(--paper);
+  stroke-width: 2.5;
+}
+.dayline .now-lamp .halo {
+  fill: var(--sodium);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lamp-pulse 2.4s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+}
+
+/* Week: today's column, a now line across it, the current block lit and the past dimmed. */
+.week .col-head.is-today {
+  box-shadow: inset 0 -3px 0 var(--sodium);
+}
+.week .col-head.is-today h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.week .col.is-today {
+  background: color-mix(in oklab, var(--sodium) 7%, transparent);
+}
+.week .now-rule {
+  position: absolute;
+  z-index: 1;
+  left: -1px;
+  right: 0;
+  height: 0;
+  border-top: 2px solid var(--sodium);
+  pointer-events: none;
+}
+.week .now-rule .lamp {
+  --lamp: 0.56rem;
+  position: absolute;
+  left: -0.28rem;
+  top: -1px;
+  transform: translateY(-50%);
+}
+.week .now-tick {
+  position: absolute;
+  z-index: 1;
+  right: 0.3rem;
+  transform: translateY(-50%);
+  padding: 0.22rem 0.32rem 0.12rem;
+  border-radius: var(--r-s);
+  background: var(--sodium);
+  color: #1b1300;
+  font-size: var(--t-xs);
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.week .block.is-past {
+  opacity: 0.5;
+  transition: opacity 0.15s ease;
+}
+.week .block.is-past:hover {
+  opacity: 1;
+}
+.week .block.is-now {
+  z-index: 1;
+  box-shadow:
+    0 0 0 2px var(--sodium),
+    0 6px 16px -6px color-mix(in oklab, var(--sodium) 75%, transparent);
+}
+
+/* Now board: the current thing gets its own block above the leave-by. */
+.board-now {
+  display: grid;
+  gap: 0.3rem;
+  padding-bottom: 0.95rem;
+  border-bottom: 1px dashed color-mix(in oklab, var(--paper) 25%, transparent);
+}
+.board-now-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.board-now-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: var(--t-xs);
+  font-weight: 850;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--sodium);
+}
+.board-now-left {
+  font-size: var(--t-l);
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.board-now-what {
+  font-size: var(--t-xl);
+  font-weight: 800;
+  line-height: 1.15;
+}
+.board-now-where {
+  font-size: var(--t-s);
+  color: color-mix(in oklab, var(--paper) 78%, transparent);
+}
+.board-now-progress {
+  height: 5px;
+  margin-top: 0.4rem;
+  border-radius: 99px;
+  background: color-mix(in oklab, var(--paper) 16%, transparent);
+  overflow: hidden;
+}
+.board-now-progress i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--sodium);
+  transition: width 1s linear;
+}
+
+/* Map: the stop you're at is lit and ringed; the route list dims what's done and lights the row you're on. */
+.stop-marker.is-now,
+.map-num.is-now {
+  position: relative;
+}
+.stop-marker.is-now {
+  background: var(--sodium);
+  color: #0b172a;
+}
+.map-num.is-now {
+  box-shadow: 0 0 0 3px var(--sodium);
+  opacity: 1;
+}
+.map-num.is-now::after {
+  border-radius: 99px;
+}
+.stop-marker.is-now::after {
+  border-radius: 11px;
+}
+.stop-marker.is-now::after,
+.map-num.is-now::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border: 2.5px solid var(--sodium);
+  pointer-events: none;
+  animation: marker-ring 2.4s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+}
+@keyframes marker-ring {
+  0% {
+    transform: scale(0.82);
+    opacity: 0.95;
+  }
+  70%,
+  100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stop-marker.is-now::after,
+  .map-num.is-now::after {
+    animation: none;
+    transform: none;
+    opacity: 0.7;
+  }
+}
+.rail-row.is-past {
+  opacity: 0.5;
+  transition: opacity 0.15s ease;
+}
+.rail-row.is-past:hover,
+.rail-row.is-past:focus-within {
+  opacity: 1;
+}
+.rail-row.is-now {
+  background: var(--sodium-wash);
+  box-shadow: inset 3px 0 0 var(--sodium);
+}
+.rail-row.is-now .rail-node.stop {
+  background: var(--sodium);
+  color: #0b172a;
+}
+/* A stop can hold several sessions: the one that's on is marked, the ones behind you fade. */
+.rail-stop ul li.is-done {
+  opacity: 0.5;
+}
+.rail-stop ul li.is-on {
+  margin-left: -0.5rem;
+  padding-left: calc(0.5rem - 3px);
+  border-left: 3px solid var(--sodium);
+  color: var(--ink);
+  font-weight: 700;
+}
+.rail-now {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.2rem;
+  font-size: var(--t-xs);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+@media (max-width: 900px) {
+  .now-strip {
+    gap: 0.6rem;
+    padding: 0.5rem 1rem 0.55rem;
+  }
+  .now-strip-then {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  .now-strip-where {
+    display: none;
+  }
+}
+

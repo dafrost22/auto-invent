@@ -85,7 +85,7 @@ const CLOCK = /\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|\b\d{1,2}:\d{2}\b/i;
 const EDGE = /^(?:[\s,;:.\-–]|\b(?:the|in|at|inside|of|resort|hotel|casino)\b)+|(?:[\s,;:.\-–]|\b(?:the|in|at|inside|of|from|resort|hotel|casino)\b)+$/gi;
 
 /**
- * The spot inside the property, from "at the Rooftop Bar, Venetian 8pm": what follows "at", up to
+ * The spot inside the property, from "at the Rooftop Bar, Venetian 9pm": what follows "at", up to
  * the time or the day, with the property's own name taken out.
  */
 export function roomFrom(world: World, text: string, placeId: string | null): string | null {

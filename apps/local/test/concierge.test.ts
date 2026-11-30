@@ -285,7 +285,7 @@ describe('concierge + the official Events MCP server', () => {
     const write = {
       eventId: 'reinvent2026',
       startDateTime: '2026-12-01T19:00:00',
-      endDateTime: '2026-12-01T20:30:00',
+      endDateTime: '2026-12-01T21:00:00',
       title: 'Dinner with Octank',
       description: 'Added by auto:Invent',
       location: 'Wynn',
@@ -296,7 +296,7 @@ describe('concierge + the official Events MCP server', () => {
     );
     const first = await concierge.ask('put my Octank dinner on my re:Invent schedule', at(world));
     expect(first.approvals).toHaveLength(1);
-    expect(first.approvals[0]!.summary).toMatch(/Dinner with Octank.*Tue 7pm–8:30pm at Wynn/);
+    expect(first.approvals[0]!.summary).toMatch(/Dinner with Octank.*Tue 7pm–9pm at Wynn/);
     expect(mcp.calls.filter((c) => c.tool === 'CreatePersonalTime')).toHaveLength(0);
 
     const done = await concierge.answer({ [first.approvals[0]!.id]: true });

@@ -1,6 +1,8 @@
 import { alternativesFor, commitmentRef, whereOf, zonedToEpoch } from '@auto-invent/core';
 import { MODE_COLOR, dayNum, dayShort, miles, placeName, tf } from '../lib/format';
 import { useStore } from '../lib/store';
+import { useCurrent } from '../lib/clock';
+import { Lamp } from './NowStrip';
 import { ReservationDay } from './ReservationDay';
 
 export function WeekView() {
@@ -11,12 +13,18 @@ export function WeekView() {
   const setDay = useStore((s) => s.setDay);
   const setView = useStore((s) => s.setView);
   const request = useStore((s) => s.request);
+  const { now, today, current } = useCurrent();
   if (!week) return null;
   const t = tf(world);
   const H0 = 7;
   const H1 = 22;
   const PX = 58; // pixels per hour
   const top = (date: string, ms: number) => ((ms - zonedToEpoch(date, `${String(H0).padStart(2, '0')}:00`, world.tz)) / 3_600_000) * PX;
+  // Today's column carries the now line; what's behind you is dimmed, the current block is lit.
+  const live = week.days.some((d) => d.date === today);
+  const nowY = live ? top(today, now) : -1;
+  const nowShown = nowY >= 0 && nowY <= (H1 - H0) * PX;
+  const stand = (i: { id: string; end: number }) => (!live ? '' : current.item?.id === i.id ? 'is-now' : i.end <= now ? 'is-past' : '');
 
   return (
     <>
@@ -25,7 +33,7 @@ export function WeekView() {
       <div className="week" style={{ '--days': week.days.length } as React.CSSProperties}>
         <div className="col-head" />
         {week.days.map((d) => (
-          <div className="col-head" key={d.date}>
+          <div className={`col-head ${d.date === today ? 'is-today' : ''}`} key={d.date}>
             <button
               onClick={() => {
                 setDay(d.date);
@@ -34,6 +42,7 @@ export function WeekView() {
             >
               <h2>
                 {dayShort(d.date)} {dayNum(d.date)}
+                {d.date === today && <span className="now-tag">Today</span>}
               </h2>
             </button>
             <p>
@@ -48,12 +57,22 @@ export function WeekView() {
               {H0 + h < 12 ? 'am' : 'pm'}
             </span>
           ))}
+          {nowShown && (
+            <span className="now-tick" style={{ top: nowY }}>
+              {new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: world.tz }).format(now).replace(/\s?[AP]M$/i, '')}
+            </span>
+          )}
         </div>
         {week.days.map((d) => (
-          <div className="col" key={d.date} style={{ height: (H1 - H0) * PX }}>
+          <div className={`col ${d.date === today ? 'is-today' : ''}`} key={d.date} style={{ height: (H1 - H0) * PX }}>
             {Array.from({ length: H1 - H0 }, (_, h) => (
               <div key={h} className="hour" style={{ top: h * PX }} />
             ))}
+            {d.date === today && nowShown && (
+              <div className="now-rule" style={{ top: nowY }} data-now-anchor="" aria-label={`Now, ${t(now)}`}>
+                <Lamp />
+              </div>
+            )}
             {d.items.map((i) => {
               const y = top(d.date, i.start);
               const h = Math.max(4, top(d.date, i.end) - y);
@@ -63,7 +82,7 @@ export function WeekView() {
                 return (
                   <button
                     key={i.id}
-                    className={`block session ${i.tier} ${i.anchor ? 'anchor' : ''}`}
+                    className={`block session ${i.tier} ${i.anchor ? 'anchor' : ''} ${stand(i)}`}
                     style={{ top: y, height: h }}
                     onClick={() => select(i.sessionId)}
                     title={`${s?.title} (${t(i.start)}, ${placeName(world, i.placeId)})`}
@@ -75,11 +94,11 @@ export function WeekView() {
                 );
               }
               if (i.kind === 'travel') {
-                return <div key={i.id} className="block travel" style={{ top: y, height: h, background: MODE_COLOR[i.leg.mode] }} title={`${i.leg.mode} to ${placeName(world, i.leg.to)}`} />;
+                return <div key={i.id} className={`block travel ${stand(i)}`} style={{ top: y, height: h, background: MODE_COLOR[i.leg.mode] }} title={`${i.leg.mode} to ${placeName(world, i.leg.to)}`} />;
               }
               if (i.kind === 'meal' && !i.boxed) {
                 return (
-                  <div key={i.id} className="block meal" style={{ top: y, height: h }}>
+                  <div key={i.id} className={`block meal ${stand(i)}`} style={{ top: y, height: h }}>
                     {i.meal}
                   </div>
                 );
@@ -88,7 +107,7 @@ export function WeekView() {
                 return (
                   <div
                     key={i.id}
-                    className="block commitment"
+                    className={`block commitment ${stand(i)}`}
                     style={{ top: y, height: h }}
                     title={`${i.title} (${t(i.start)}, ${whereOf(request?.commitments.find((c) => c.id === i.commitmentId) ?? {}, placeName(world, i.placeId))})`}
                   >
@@ -103,7 +122,7 @@ export function WeekView() {
               }
               if (i.kind === 'program') {
                 return (
-                  <div key={i.id} className="block program" style={{ top: y, height: h }}>
+                  <div key={i.id} className={`block program ${stand(i)}`} style={{ top: y, height: h }}>
                     {i.title.replace(/ \(.*\)$/, '')}
                   </div>
                 );

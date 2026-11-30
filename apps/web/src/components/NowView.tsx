@@ -1,21 +1,21 @@
-import { useEffect, useMemo, useState } from 'react';
-import { epochToLocal, localDate, zonedToEpoch, type SessionItem, type TravelItem } from '@auto-invent/core';
+import { useEffect } from 'react';
+import { epochToLocal, localDate, zonedToEpoch, type SessionItem } from '@auto-invent/core';
 import { LocateFixed } from 'lucide-react';
 import { haversineKm } from '@auto-invent/core';
 import { MODE_LABEL, dayLong, minutes, placeName, relative, tf } from '../lib/format';
 import { EVENT_DAYS, useStore } from '../lib/store';
 import { NowOptions } from './EventOptions';
+import { useCurrent } from '../lib/clock';
+import { timeLeft, titleOf, whereIs, type Stop } from '../lib/current';
+import { Lamp } from './NowStrip';
 
 /** Live mode, phone-first: Now / Next / Leave by, like a departure board. */
 export function NowView() {
   const s = useStore();
   const { world, week, catalog } = s;
   const t = tf(world);
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => tick((x) => x + 1), 30_000);
-    return () => clearInterval(id);
-  }, []);
+  // The same clock and the same reading of the day as every other view.
+  const { now, today: date, current: next } = useCurrent();
 
   // Before the event, preview live mode at a simulated time.
   useEffect(() => {
@@ -25,25 +25,10 @@ export function NowView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [week]);
 
-  const now = s.now();
-  const date = localDate(now, world.tz);
-  const day = week?.days.find((d) => d.date === date);
   const here = s.currentPlace();
-
-  const next = useMemo(() => {
-    const items = day?.items ?? [];
-    const current = items.find((i) => (i.kind === 'session' || i.kind === 'commitment') && i.start <= now && i.end > now);
-    const nextStop = items.find((i) => (i.kind === 'session' || i.kind === 'commitment' || (i.kind === 'program' && !i.virtual)) && i.start > now);
-    // The trip to the next stop. A party's trip can leave after it starts (a little late is fine).
-    const leg = items.find(
-      (i): i is TravelItem =>
-        i.kind === 'travel' && i.end > now && (!nextStop || i.start <= nextStop.start || ('placeId' in nextStop && i.leg.to === nextStop.placeId && i.start < nextStop.end)),
-    );
-    return { current, nextStop, leg };
-  }, [day, now]);
-
-  const title = (i: typeof next.nextStop) =>
-    !i ? '' : i.kind === 'session' ? catalog?.byId.get(i.sessionId)?.title ?? i.sessionId : i.kind === 'commitment' ? i.title : i.kind === 'program' ? i.title : '';
+  const title = (i: Stop | null) => (i ? titleOf(i, catalog, world) : '');
+  // On the trip already: what matters is when you get there, not when you should have left.
+  const underWay = !!next.leg && next.leg.start <= now;
 
   const locate = () => {
     navigator.geolocation?.getCurrentPosition(
@@ -62,25 +47,42 @@ export function NowView() {
   const local = epochToLocal(now, world.tz);
   const nextSession = next.nextStop?.kind === 'session' ? (next.nextStop as SessionItem) : null;
   // What else is held for the time of the thing you're heading to, or the one you're at.
-  const fixed = (i: typeof next.nextStop) => (i?.kind === 'commitment' || i?.kind === 'session' ? i : null);
+  const fixed = (i: typeof next.item) => (i?.kind === 'commitment' || i?.kind === 'session' ? i : null);
   // A property isn't enough to find an event: say which venue or room.
   const stop = next.nextStop;
   const nextRoom = stop?.kind === 'commitment' ? s.request?.commitments.find((c) => c.id === stop.commitmentId)?.room : undefined;
-  const eventNow = fixed(next.nextStop) ?? fixed(next.current);
+  const eventNow = fixed(next.nextStop) ?? fixed(next.item);
+  const nowWhere = next.item ? whereIs(next.item, catalog, world, s.request) : '';
 
   return (
     <div className="now">
       <section className="board" aria-live="polite">
-        {next.current && (
-          <p className="current">
-            Now: <b>{title(next.current)}</b>, until {t(next.current.end)}
-          </p>
+        {next.item && (
+          <div className="board-now">
+            <div className="board-now-head">
+              <span className="board-now-label">
+                <Lamp />
+                {next.item.kind === 'travel' ? 'On the way' : 'Now'}
+              </span>
+              <span className="board-now-left">{next.item.kind === 'travel' ? `arrive about ${t(next.item.end)}` : timeLeft(next.item.end, now)}</span>
+            </div>
+            <p className="board-now-what">{titleOf(next.item, catalog, world)}</p>
+            {next.item.kind !== 'travel' && (
+              <p className="board-now-where">
+                {nowWhere ? `${nowWhere}, until ` : 'Until '}
+                {t(next.item.end)}
+              </p>
+            )}
+            <div className="board-now-progress" role="presentation">
+              <i style={{ width: `${next.progress * 100}%` }} />
+            </div>
+          </div>
         )}
         {next.leg ? (
           <>
             <div className="leave">
-              <span className="big">{t(next.leg.leaveBy)}</span>
-              <span className="in">Leave by, {relative(next.leg.leaveBy, now)}</span>
+              <span className="big">{t(underWay ? next.leg.end : next.leg.leaveBy)}</span>
+              <span className="in">{underWay ? `Arrive, ${relative(next.leg.end, now)}` : `Leave by, ${relative(next.leg.leaveBy, now)}`}</span>
             </div>
             <h2>{title(next.nextStop) || placeName(world, next.leg.leg.to)}</h2>
             <div className="how">

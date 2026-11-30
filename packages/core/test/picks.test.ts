@@ -50,14 +50,14 @@ describe('a change to one day', () => {
   it('knows which days a change to the fixed items touches, and when a full re-plan is needed', () => {
     const req = base({ commitments: [cm('A', MON, '18:00', '20:00', 'wynn')] });
     expect(fixedChangeDays(req, { ...req, commitments: [...req.commitments, cm('B', TUE, '18:00', '20:00', 'wynn')] }, catalog, w.tz)).toEqual([TUE]);
-    expect(fixedChangeDays(req, { ...req, commitments: insertCommitment(req.commitments, cm('B', MON, '18:30', '21:00', 'venetian')).commitments }, catalog, w.tz)).toEqual([]);
+    expect(fixedChangeDays(req, { ...req, commitments: insertCommitment(req.commitments, cm('B', MON, '18:15', '20:30', 'caesars-palace')).commitments }, catalog, w.tz)).toEqual([]);
     expect(fixedChangeDays(req, { ...req, sidelined: ['HELD'] }, catalog, w.tz)).toEqual([TUE]);
     expect(fixedChangeDays(req, { ...req, anchors: ['T2'] }, catalog, w.tz)).toBeNull();
   });
 });
 
 describe('choosing between things that clash', () => {
-  const briefing = cm('BRIEFING', TUE, '14:00', '15:00', 'venetian');
+  const briefing = cm('BRIEFING', TUE, '14:00', '15:00', 'caesars-forum');
   const req = base({ reserved: ['HELD'], commitments: [briefing] });
   const plan = (r: PlanRequest, prev: WeekPlan | null = null, from: PlanRequest | null = null) => replanFrom(new PlanContext(w, catalog, lambda, r), prev, from);
 
