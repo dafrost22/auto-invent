@@ -176,6 +176,11 @@ export type Logistics = {
   indoorConnectors: Array<{ from: string; to: string; minutes: number; note: string; provenance: Provenance }>;
   /** Pairs AWS treats as walkable (no shuttle between them). */
   walkablePairs: Array<[string, string]>;
+  /**
+   * Reserved seats: `releaseMin` minutes before the start an empty one goes to the walk-up line;
+   * `arriveMin` is how early the plan has you seated, so there is room to spare.
+   */
+  reservedSeating?: { releaseMin: number; arriveMin: number; provenance: Provenance };
 };
 
 // ---------------------------------------------------------------------------

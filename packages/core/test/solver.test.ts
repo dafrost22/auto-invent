@@ -220,7 +220,28 @@ describe('planWeek', () => {
     const s = catalog.byId.get('F1')!;
     const fmt = s.format!.queueBufferMin;
     expect(ctx([]).queueBuffer(s)).toBe(fmt.veryLimited);
-    expect(ctx(['F1']).queueBuffer(s)).toBe(fmt.default);
+    expect(ctx(['F1']).queueBuffer(s)).toBe(Math.max(fmt.default, 15));
+  });
+
+  it('has you seated 15 minutes before a session you hold a seat for, since an empty one goes to walk-ups at 10', () => {
+    const talk = [session({ id: 'B1', time: '10:00', venue: 'Wynn', type: 'Breakout session' })];
+    const catalog = normalizeCatalog(talk, w);
+    const req = (over: Partial<ReturnType<typeof defaultPlanRequest>> = {}) => ({ ...defaultPlanRequest({ days: [MON], hotelId: 'harrahs', reserved: ['B1'] }), ...over });
+    const ctx = (r: ReturnType<typeof req>) => new PlanContext(w, catalog, scoreCatalog(catalog.sessions, profile), r);
+    const s = catalog.byId.get('B1')!;
+    expect(s.format!.queueBufferMin.default).toBeLessThan(15);
+    expect(ctx(req()).queueBuffer(s)).toBe(15);
+    // Not reserved: the format's own margin.
+    expect(ctx(req({ reserved: [] })).queueBuffer(s)).toBe(s.format!.queueBufferMin.default);
+    // The seat rule holds even with arrive-early margins switched off.
+    expect(ctx(req({ queueBuffers: false })).queueBuffer(s)).toBe(15);
+    expect(ctx(req({ queueBuffers: false, reserved: [] })).queueBuffer(s)).toBe(0);
+    // And the plan's times follow: the session says 9:45, and the trip there arrives by then.
+    const items = planWeek(ctx(req())).days[0]!.items;
+    const it = items.find((i): i is SessionItem => i.kind === 'session')!;
+    expect(it.arriveBy).toBe(zonedToEpoch(MON, '09:45', TZ));
+    const trip = items.find((i): i is TravelItem => i.kind === 'travel')!;
+    expect(trip.end).toBeLessThanOrEqual(it.arriveBy);
   });
 
   it('leaves early for your usual monorail rather than a long walk out of the hotel', () => {

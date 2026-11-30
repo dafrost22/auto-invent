@@ -1,9 +1,10 @@
 import { Fragment } from 'react';
 import type { DayPlan, PlanItem, SessionItem } from '@auto-invent/core';
-import { Bus, Car, Footprints, TrainFront, Accessibility, Coffee, Hotel, Star, Check, X } from 'lucide-react';
+import { Armchair, Bus, Car, Footprints, TrainFront, Accessibility, Coffee, Hotel, Star, Check, X } from 'lucide-react';
 import { MODE_COLOR, MODE_LABEL, minutes, placeName, relative, tf } from '../lib/format';
 import { useCurrent } from '../lib/clock';
 import { gapBefore, stateOf, timeLeft } from '../lib/current';
+import { heldAfter, holdOf, isHeld, leaveEarlier } from '../lib/seat';
 import { Lamp } from './NowStrip';
 import { useStore } from '../lib/store';
 import { EventOptions, PickBadge } from './EventOptions';
@@ -37,7 +38,7 @@ export function Agenda({ day }: { day: DayPlan }) {
   /** The lamp, part-way down the current row's stretch of rail. */
   const lamp = (i: PlanItem) => (live && state(i) === 'now' ? <span className="rail-lamp" style={{ '--p': live.progress } as React.CSSProperties}><Lamp /></span> : null);
   /** The line above a row's text that says how it stands: now, next, or time to leave. */
-  const standing = (i: PlanItem) => {
+  const standing = (i: PlanItem, early = 0) => {
     const st = state(i);
     if (st === 'now') {
       return (
@@ -48,10 +49,14 @@ export function Agenda({ day }: { day: DayPlan }) {
       );
     }
     if (st === 'next') {
+      const h = isHeld(i, schedule) ? hold(i) : null;
       return (
         <p className="standing">
           <span className="next-tag">Next</span>
-          <span>{relative(i.start, now)}</span>
+          <span>
+            {relative(i.start, now)}
+            {h?.state === 'ahead' ? `, be seated by ${t(h.by)}` : h?.state === 'go' ? ', be seated now' : ''}
+          </span>
         </p>
       );
     }
@@ -59,13 +64,44 @@ export function Agenda({ day }: { day: DayPlan }) {
       return (
         <p className="standing">
           <span className="next-tag leave">Leave</span>
-          <span>{relative(i.leaveBy, now)}</span>
+          <span>{relative(i.leaveBy - early * 60_000, now)}</span>
         </p>
       );
     }
     return null;
   };
   const anchor = (i: PlanItem) => (state(i) === 'now' ? { 'data-now-anchor': '' } : {});
+  // A reserved seat is only held until a few minutes before the start. On another day the times are
+  // simply stated; today they count down.
+  const hold = (i: SessionItem) => holdOf(i, world, live ? now : Number.NEGATIVE_INFINITY);
+  const seatLine = (i: SessionItem) => {
+    const h = hold(i);
+    const st = state(i);
+    if (h.state === 'started' || st === 'now' || st === 'past') return null;
+    return (
+      <p className={`seat-hold is-${h.state}`}>
+        <Armchair size={14} aria-hidden />
+        {h.state === 'ahead' && (
+          <span>
+            Be seated by <b>{t(h.by)}</b>. Empty reserved seats go to walk-ups at {t(h.releasedAt)}.
+          </span>
+        )}
+        {h.state === 'go' && (
+          <span>
+            <b>Be seated now.</b> Empty reserved seats go to walk-ups at {t(h.releasedAt)}, {relative(h.releasedAt, now)}.
+          </span>
+        )}
+        {h.state === 'released' && <span>Empty reserved seats went to walk-ups at {t(h.releasedAt)}.</span>}
+      </p>
+    );
+  };
+  /** A trip planned before this rule can arrive too late for a reserved seat: how many minutes earlier it has to leave. */
+  const earlyFor = (items: PlanItem[], k: number) => {
+    const to = heldAfter(items, k, schedule);
+    const trip = items[k]!;
+    if (!to || state(trip) === 'past' || state(trip) === 'now') return { to: null, early: 0 };
+    return { to, early: leaveEarlier(trip.end, hold(to)) };
+  };
 
   const row = (i: PlanItem, k: number, items: PlanItem[]) => {
     const next = items[k + 1];
@@ -87,17 +123,18 @@ export function Agenda({ day }: { day: DayPlan }) {
 
     if (i.kind === 'travel') {
       const Icon = MODE_ICON[i.leg.mode];
+      const { to: seatAt, early } = earlyFor(items, k);
       return (
         <li key={i.id} className={cls(i, 'leg')} {...anchor(i)}>
           <div className="time">
-            <span className="leave">{t(i.leaveBy)}</span>
+            <span className="leave">{t(i.leaveBy - early * 60_000)}</span>
             <small>leave by</small>
           </div>
           <div className={`rail ${i.leg.mode === 'walk' ? 'dashed' : ''}`} style={{ '--rail': MODE_COLOR[i.leg.mode] } as React.CSSProperties}>
             {lamp(i)}
           </div>
           <div className="body">
-            {standing(i)}
+            {standing(i, early)}
             <div className="leg-line">
               <Icon size={16} color={MODE_COLOR[i.leg.mode]} aria-hidden />
               <span>
@@ -110,6 +147,14 @@ export function Agenda({ day }: { day: DayPlan }) {
             </div>
             {i.leg.steps.length > 1 && <div className="why">{i.leg.steps.join('. ')}.</div>}
             {(i.leg.mode === 'cab' || i.leg.mode === 'accessible' || i.leg.late) && <div className="why">{i.leg.reason}.</div>}
+            {early > 0 && seatAt && (
+              <div className="why seat-warn">
+                <Armchair size={14} aria-hidden />
+                <span>
+                  You hold a seat at the other end: leaving by <b>{t(i.leaveBy - early * 60_000)}</b>, {early} min earlier than first planned, has you seated by {t(hold(seatAt).by)}.
+                </span>
+              </div>
+            )}
           </div>
         </li>
       );
@@ -227,10 +272,13 @@ export function Agenda({ day }: { day: DayPlan }) {
             {check && <span className="badge">{check === 'attended' ? 'Attended' : 'Skipped'}</span>}
           </div>
           {i.reasons[0] && <p className="why">{i.reasons.slice(0, 2).join('. ')}.</p>}
+          {isReserved && seatLine(i)}
           <div className="row" style={{ marginTop: '0.45rem', gap: '0.4rem' }}>
-            <span className="muted" style={{ fontSize: 'var(--t-xs)' }}>
-              Be at the door by {t(i.arriveBy)}
-            </span>
+            {!isReserved && (
+              <span className="muted" style={{ fontSize: 'var(--t-xs)' }}>
+                Be at the door by {t(i.arriveBy)}
+              </span>
+            )}
             {!isReserved && s?.reservable && s.seat !== 'walkUp' && (
               <button className="btn small" onClick={() => void reserve(i.sessionId)}>
                 Reserve
@@ -265,7 +313,14 @@ export function Agenda({ day }: { day: DayPlan }) {
               </div>
               <div className="body">
                 <span className="now-tag">Now</span>
-                <span>Free until {t(i.kind === 'travel' ? i.leaveBy : i.start)}</span>
+                <span>
+                  {(() => {
+                    // Before a seat you hold, "free" ends when it's time to be in it, not when the session starts.
+                    if (i.kind === 'travel') return `Free until ${t(i.leaveBy - earlyFor(arr, k).early * 60_000)}`;
+                    const h = isHeld(i, schedule) ? hold(i) : null;
+                    return !h ? `Free until ${t(i.start)}` : h.state === 'ahead' ? `Free until ${t(h.by)}` : 'Time to take your seat';
+                  })()}
+                </span>
               </div>
             </li>
           )}

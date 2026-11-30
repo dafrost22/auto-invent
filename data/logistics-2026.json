@@ -969,5 +969,15 @@
       "wynn",
       "encore"
     ]
-  ]
+  ],
+  "reservedSeating": {
+    "releaseMin": 10,
+    "arriveMin": 15,
+    "provenance": {
+      "source": "official",
+      "sourceUrl": "https://aws.amazon.com/events/reinvent/faqs/",
+      "asOf": "2026-11-30",
+      "note": "Official: be in the room at least ten minutes before the start, or the seat goes to walk-up attendees. The 15-minute arrival is our margin on top of that, not AWS's."
+    }
+  }
 }

@@ -17,7 +17,7 @@ import { activeCommitments } from './commitments';
 import type { Scored } from './scoring';
 import { MIN, windowToEpochs, zonedToEpoch } from './time';
 import { planLeg, stepsFor, type Leg, type PlaceRef } from './travel';
-import type { World } from './world';
+import { seatHold, type World } from './world';
 
 /** Shared state for one planning run: world, catalog, scores, request and a leg cache. */
 export class PlanContext {
@@ -77,10 +77,12 @@ export class PlanContext {
 
   /** Minutes to be at the door early, by format and seat band. */
   queueBuffer(s: NormSession): number {
-    if (!this.req.queueBuffers) return 0;
+    // You hold a seat: there's no walk-up line to beat, but an empty reserved seat goes to that line
+    // shortly before the start. Be seated before then, whatever the arrive-early setting says.
+    const held = this.req.reserved.includes(s.id) ? seatHold(this.world, s.start).arriveMin : 0;
+    if (!this.req.queueBuffers) return held;
     const q = s.format?.queueBufferMin ?? { default: 5, walkUp: 10, veryLimited: 10 };
-    // You hold a seat: there's no walk-up line to beat, just be there before reserved seats are released.
-    if (this.req.reserved.includes(s.id)) return q.default;
+    if (held) return Math.max(q.default, held);
     // Before reserved seating opens the catalog has no seat data at all: use the normal buffer.
     if (s.seat === 'walkUp') return q.walkUp;
     if (s.seat === 'veryLimited' || s.seat === 'unavailable') return q.veryLimited;

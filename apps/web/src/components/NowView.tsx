@@ -8,6 +8,7 @@ import { NowOptions } from './EventOptions';
 import { useCurrent } from '../lib/clock';
 import { timeLeft, titleOf, whereIs, type Stop } from '../lib/current';
 import { Lamp } from './NowStrip';
+import { holdOf, isHeld, leaveEarlier } from '../lib/seat';
 
 /** Live mode, phone-first: Now / Next / Leave by, like a departure board. */
 export function NowView() {
@@ -29,6 +30,18 @@ export function NowView() {
   const title = (i: Stop | null) => (i ? titleOf(i, catalog, world) : '');
   // On the trip already: what matters is when you get there, not when you should have left.
   const underWay = !!next.leg && next.leg.start <= now;
+  // A reserved seat next: be seated before it goes to the walk-up line, and leave in time for that.
+  const held = isHeld(next.nextStop, s.schedule) ? holdOf(next.nextStop, world, now) : null;
+  const early = next.leg && !underWay && held ? leaveEarlier(next.leg.end, held) : 0;
+  const leaveAt = next.leg ? next.leg.leaveBy - early * 60_000 : 0;
+  const seatNote = held && held.state !== 'started' && (
+    <span className="seat">
+      {held.state === 'ahead' && `You hold a seat: be seated by ${t(held.by)}. `}
+      {held.state === 'go' && 'You hold a seat: be seated now. '}
+      {held.state === 'released' ? `Empty reserved seats went to walk-ups at ${t(held.releasedAt)}.` : `Empty reserved seats go to walk-ups at ${t(held.releasedAt)}.`}
+      {early > 0 && ` That means leaving ${early} min earlier than first planned.`}
+    </span>
+  );
 
   const locate = () => {
     navigator.geolocation?.getCurrentPosition(
@@ -81,8 +94,8 @@ export function NowView() {
         {next.leg ? (
           <>
             <div className="leave">
-              <span className="big">{t(underWay ? next.leg.end : next.leg.leaveBy)}</span>
-              <span className="in">{underWay ? `Arrive, ${relative(next.leg.end, now)}` : `Leave by, ${relative(next.leg.leaveBy, now)}`}</span>
+              <span className="big">{t(underWay ? next.leg.end : leaveAt)}</span>
+              <span className="in">{underWay ? `Arrive, ${relative(next.leg.end, now)}` : `Leave by, ${relative(leaveAt, now)}`}</span>
             </div>
             <h2>{title(next.nextStop) || placeName(world, next.leg.leg.to)}</h2>
             <div className="how">
@@ -90,19 +103,32 @@ export function NowView() {
                 {MODE_LABEL[next.leg.leg.mode]} to {placeName(world, next.leg.leg.to)}, about {minutes(next.leg.leg.minutes)}. {next.leg.leg.reason}.
               </span>
               {next.leg.leg.steps.length > 1 && <span>{next.leg.leg.steps.join('. ')}.</span>}
-              {next.nextStop && <span>Starts {t(next.nextStop.start)}{nextSession ? `, be at the door by ${t(nextSession.arriveBy)}` : ''}.</span>}
+              {next.nextStop && <span>Starts {t(next.nextStop.start)}{nextSession && !held ? `, be at the door by ${t(nextSession.arriveBy)}` : ''}.</span>}
+              {seatNote}
               {nextRoom && <span className="room">It’s at {nextRoom}.</span>}
             </div>
           </>
         ) : next.nextStop ? (
           <>
             <div className="leave">
-              <span className="big">{t(next.nextStop.start)}</span>
-              <span className="in">Next, {relative(next.nextStop.start, now)}</span>
+              {held && (held.state === 'ahead' || held.state === 'go') ? (
+                <>
+                  <span className="big">{t(held.by)}</span>
+                  <span className="in">Be seated by, {relative(held.by, now)}</span>
+                </>
+              ) : (
+                <>
+                  <span className="big">{t(next.nextStop.start)}</span>
+                  <span className="in">Next, {relative(next.nextStop.start, now)}</span>
+                </>
+              )}
             </div>
             <h2>{title(next.nextStop)}</h2>
             <div className="how">
-              <span>Same venue as you: {placeName(world, 'placeId' in next.nextStop ? next.nextStop.placeId : here)}.</span>
+              <span>
+                {held ? `Starts ${t(next.nextStop.start)}. ` : ''}Same venue as you: {placeName(world, 'placeId' in next.nextStop ? next.nextStop.placeId : here)}.
+              </span>
+              {seatNote}
               {nextRoom && <span className="room">It’s at {nextRoom}.</span>}
             </div>
           </>

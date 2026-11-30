@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Star, X, Eye, EyeOff } from 'lucide-react';
+import { seatHold } from '@auto-invent/core';
+import { Armchair, Star, X, Eye, EyeOff } from 'lucide-react';
 import { dayLong, placeName, tf } from '../lib/format';
 import { newNotes } from '../lib/notes';
 import { useStore } from '../lib/store';
@@ -188,6 +189,14 @@ export function SessionSheet() {
           </button>
         )}
       </div>
+      {reserved && session.start > s.now() && (
+        <p className="seat-hold">
+          <Armchair size={14} aria-hidden />
+          <span>
+            Be seated by <b>{tf(s.world)(seatHold(s.world, session.start).arriveBy)}</b>. Empty reserved seats go to walk-ups at {tf(s.world)(seatHold(s.world, session.start).releasedAt)}.
+          </span>
+        </p>
+      )}
       {anchor && <p className="muted">Must-sees are placed first. If this one clashes, auto:Invent tries its other times before asking you.</p>}
       <label className="field">
         <span>Your notes</span>

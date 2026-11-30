@@ -1,8 +1,10 @@
+import { Fragment } from 'react';
 import { alternativesFor, commitmentRef, whereOf, zonedToEpoch } from '@auto-invent/core';
 import { MODE_COLOR, dayNum, dayShort, miles, placeName, tf } from '../lib/format';
 import { useStore } from '../lib/store';
 import { useCurrent } from '../lib/clock';
 import { Lamp } from './NowStrip';
+import { holdOf, isHeld } from '../lib/seat';
 import { ReservationDay } from './ReservationDay';
 
 export function WeekView() {
@@ -13,6 +15,7 @@ export function WeekView() {
   const setDay = useStore((s) => s.setDay);
   const setView = useStore((s) => s.setView);
   const request = useStore((s) => s.request);
+  const schedule = useStore((s) => s.schedule);
   const { now, today, current } = useCurrent();
   if (!week) return null;
   const t = tf(world);
@@ -79,18 +82,29 @@ export function WeekView() {
               if (y < 0 || y > (H1 - H0) * PX) return null;
               if (i.kind === 'session') {
                 const s = catalog?.byId.get(i.sessionId);
+                // A reserved seat: the hatched band above the block is when to be in it.
+                const held = isHeld(i, schedule) ? holdOf(i, world, Number.NEGATIVE_INFINITY) : null;
+                const lead = held ? Math.max(0, y - top(d.date, held.by)) : 0;
                 return (
-                  <button
-                    key={i.id}
-                    className={`block session ${i.tier} ${i.anchor ? 'anchor' : ''} ${stand(i)}`}
-                    style={{ top: y, height: h }}
-                    onClick={() => select(i.sessionId)}
-                    title={`${s?.title} (${t(i.start)}, ${placeName(world, i.placeId)})`}
-                  >
-                    <b>{s?.title}</b>
-                    <br />
-                    <span className="muted">{placeName(world, i.placeId)}</span>
-                  </button>
+                  <Fragment key={i.id}>
+                    {held && lead > 0 && (
+                      <div
+                        className={`block lead ${stand(i)}`}
+                        style={{ top: y - lead, height: lead }}
+                        title={`Be seated by ${t(held.by)}: empty reserved seats go to walk-ups at ${t(held.releasedAt)}`}
+                      />
+                    )}
+                    <button
+                      className={`block session ${i.tier} ${i.anchor ? 'anchor' : ''} ${stand(i)}`}
+                      style={{ top: y, height: h }}
+                      onClick={() => select(i.sessionId)}
+                      title={`${s?.title} (${t(i.start)}, ${placeName(world, i.placeId)}${held ? `; be seated by ${t(held.by)}` : ''})`}
+                    >
+                      <b>{s?.title}</b>
+                      <br />
+                      <span className="muted">{placeName(world, i.placeId)}</span>
+                    </button>
+                  </Fragment>
                 );
               }
               if (i.kind === 'travel') {

@@ -161,6 +161,20 @@ function serviceWindow(w: ServiceWindow, tz: string): [number, number, ReadonlyS
   return w.stops?.length ? [s, e, new Set(w.stops)] : [s, e];
 }
 
+/** Used when the logistics data doesn't say (hand-made test worlds, older data). */
+const RESERVED_SEATING = { releaseMin: 10, arriveMin: 15 };
+
+/**
+ * A reserved seat is only held until shortly before the start. For a session starting at `start`:
+ * when to be seated, and when an empty reserved seat goes to the walk-up line.
+ */
+export function seatHold(world: World, start: number): { arriveBy: number; releasedAt: number; arriveMin: number; releaseMin: number } {
+  const r = world.logistics.reservedSeating ?? RESERVED_SEATING;
+  // Never plan to arrive after the seat has gone, whatever the data says.
+  const arriveMin = Math.max(r.arriveMin, r.releaseMin);
+  return { arriveBy: start - arriveMin * 60_000, releasedAt: start - r.releaseMin * 60_000, arriveMin, releaseMin: r.releaseMin };
+}
+
 /** re:Play from the official program (time and place), as a commitment the attendee can add. */
 export function replayCommitment(world: World): { id: string; title: string; start: number; end: number; placeId: string; kind: 'party' } | null {
   const b = world.logistics.program.find((p) => p.id === 'replay');

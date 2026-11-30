@@ -27,7 +27,9 @@ export const paths = pathsJson as unknown as PathsData;
  */
 export const DATA_VERSION = (() => {
   let h = 0x811c9dc5;
-  for (const part of [campusJson, monorailJson, logisticsJson, formatsJson, pathsJson]) {
+  // Reserved-seat timing is left out: it moves no place and no route, and the views show the right
+  // "be seated by" time for a plan of any age. Counting it would replan a week in use on reload.
+  for (const part of [campusJson, monorailJson, { ...logisticsJson, reservedSeating: undefined }, formatsJson, pathsJson]) {
     const s = JSON.stringify(part);
     for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
   }

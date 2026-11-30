@@ -3161,3 +3161,72 @@ button.chip[aria-pressed='true'] {
   }
 }
 
+/* A reserved seat is only held until a few minutes before the start: wherever a session you hold
+ * a seat for appears, it says when to be in it. Sodium once that time has come. */
+.seat-hold {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  margin-top: 0.45rem;
+  font-size: var(--t-s);
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+.seat-hold > svg,
+.seat-warn > svg {
+  flex: none;
+  margin-top: 0.12rem;
+  color: var(--ink);
+}
+.seat-hold b,
+.seat-warn b {
+  color: var(--ink);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.seat-hold.is-go {
+  justify-self: start;
+  padding: 0.4rem 0.6rem 0.3rem;
+  border-radius: var(--r-s);
+  background: var(--sodium);
+  color: #1b1300;
+}
+.seat-hold.is-go > svg,
+.seat-hold.is-go b {
+  color: #1b1300;
+}
+.seat-hold.is-released {
+  color: var(--danger);
+}
+.seat-hold.is-released > svg {
+  color: var(--danger);
+}
+/* A trip planned to arrive too late for the seat at the other end. */
+.agenda .seat-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  margin-top: 0.35rem;
+  padding: 0.35rem 0.55rem 0.25rem;
+  border-radius: var(--r-s);
+  background: var(--sodium-wash);
+  box-shadow: inset 3px 0 0 var(--sodium);
+  color: var(--ink);
+}
+.board .how .seat {
+  color: var(--paper);
+  font-weight: 700;
+}
+/* The strip: the number turns sodium when the thing to do is be in your seat. */
+.now-strip.is-due .now-strip-count {
+  color: var(--sodium);
+}
+/* Week: a hatched band above a reserved session, from when to be seated until it starts. */
+.week .block.lead {
+  padding: 0;
+  border-top: 2px solid var(--sodium);
+  border-radius: var(--r-s) var(--r-s) 0 0;
+  background: repeating-linear-gradient(-45deg, color-mix(in oklab, var(--sodium) 55%, transparent) 0 2px, transparent 2px 6px);
+  cursor: default;
+}
+
